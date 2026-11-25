@@ -9,24 +9,24 @@ enum class BroadcastSource(
 ) {
     ANTEN(
         id = "anten",
-        titleFa = "آنتن",
-        subtitleFa = "مسابقات و پخش زنده",
-        badgeText = "آنتن",
+        titleFa = "سرور ۱",
+        subtitleFa = "پخش زنده با کیفیت بالا",
+        badgeText = "سرور ۱",
         defaultUrl = "https://www.anten.ir/mapi/v1/v4.3/programs"
     ),
     APARAT(
         id = "aparat",
-        titleFa = "آپارات اسپرت",
-        subtitleFa = "برنامهٔ مسابقات امروز",
-        badgeText = "آپارات",
+        titleFa = "سرور ۲",
+        subtitleFa = "پخش زنده پشتیبان",
+        badgeText = "سرور ۲",
         defaultUrl = "https://www.aparatsport.com/api/fa/v1/sport/sport/get_today_match_data?uuid="
     )
 }
 
 enum class BroadcastFilter(val labelFa: String) {
     ALL("همهٔ بازی‌ها"),
-    ANTEN("آنتن"),
-    APARAT("آپارات اسپرت")
+    ANTEN("سرور ۱"),
+    APARAT("سرور ۲")
 }
 
 data class BroadcastProgram(
@@ -41,6 +41,7 @@ data class BroadcastProgram(
     val hostLogoUrl: String = "",
     val guestLogoUrl: String = "",
     val leagueTitle: String = "",
+    val isTomorrow: Boolean = false,
     val isDemo: Boolean = false
 )
 
@@ -54,6 +55,7 @@ data class MergedBroadcastGame(
     val guestLogoUrl: String = "",
     val leagueTitle: String = "",
     val newsPhotoUrl: String = "",
+    val isTomorrow: Boolean = false,
     val sources: Map<BroadcastSource, BroadcastProgram>
 )
 
@@ -105,13 +107,15 @@ data class MatchSummary(
 data class MatchEntry(
     val match: MatchSummary,
     val leagueTitle: String,
-    val sport: Int
+    val sport: Int,
+    val leagueLogoUrl: String = ""
 )
 
 data class LeagueGroup(
     val title: String,
     val sport: Int,
-    val matches: List<MatchSummary>
+    val matches: List<MatchSummary>,
+    val logoUrl: String = ""
 )
 
 data class MatchEvent(
@@ -188,6 +192,15 @@ data class HighlightVideo(
     val posterUrl: String = ""
 )
 
+data class MatchHighlightItem(
+    val id: String,
+    val title: String,
+    val posterUrl: String = "",
+    val duration: String = "",
+    val publishedAtFa: String = "",
+    val videoPageUrl: String = ""
+)
+
 data class ConnectionSettings(
     val selectedSource: BroadcastSource = BroadcastSource.ANTEN,
     val customAntenUrl: String = BroadcastSource.ANTEN.defaultUrl,
@@ -197,12 +210,53 @@ data class ConnectionSettings(
 
 enum class AppTab(val route: String, val labelFa: String) {
     BROADCAST("broadcast", "پخش زنده"),
+    HIGHLIGHTS("highlights", "خلاصه بازی"),
     SCORES("scores", "نتایج زنده"),
-    NEWS("news", "اخبار")
+    NEWS("news", "اخبار"),
+    FAVORITES("favorites", "علاقه‌مندی")
 }
 
-enum class NewsCategory(val labelFa: String) {
-    ALL("همه"),
+data class FavoriteTeam(
+    val name: String,
+    val logoUrl: String = "",
+    val leagueTitle: String = "",
+    val sport: Int = 1
+)
+
+data class TeamProfileData(
+    val teamName: String,
+    val logoUrl: String = "",
+    val leagueTitle: String = "",
+    val sport: Int = 1,
+    val matches: List<MatchEntry> = emptyList(),
+    val broadcastGames: List<MergedBroadcastGame> = emptyList(),
+    val squadPlayers: List<LineupPlayer> = emptyList(),
+    val formation: String = "",
+    val coach: String = "",
+    val relatedNews: List<NewsArticle> = emptyList()
+)
+
+data class PlayerMatchContribution(
+    val minute: String,
+    val title: String,
+    val detail: String,
+    val eventType: Int
+)
+
+data class PlayerProfileData(
+    val player: LineupPlayer,
+    val teamName: String,
+    val teamLogoUrl: String = "",
+    val leagueTitle: String = "",
+    val matchLabel: String = "",
+    val contributions: List<PlayerMatchContribution> = emptyList(),
+    val goalsCount: Int = 0,
+    val assistsCount: Int = 0,
+    val cardsCount: Int = 0
+)
+
+enum class NewsCategory(val labelFa: String, val badgeLabelFa: String = labelFa) {
+    ALL("همه", "اخبار ورزشی"),
     IRAN_FOOTBALL("فوتبال ایران"),
     WORLD_FOOTBALL("فوتبال جهان"),
     OTHER("سایر رشته‌ها")
@@ -215,8 +269,13 @@ data class NewsArticle(
     val link: String,
     val imageUrl: String = "",
     val publishedAtFa: String = "",
-    val sourceName: String = "ورزش سه",
+    val sourceName: String = "",
     val category: NewsCategory = NewsCategory.ALL
+)
+
+data class NewsFeedData(
+    val sliderArticles: List<NewsArticle> = emptyList(),
+    val articles: List<NewsArticle> = emptyList()
 )
 
 enum class ScoreFilter(val labelFa: String) {
@@ -250,44 +309,3 @@ data class NotificationSettings(
     val notifyOnScoreChange: Boolean = true,
     val kickoffLeadMinutes: Int = 5
 )
-
-enum class InstagramMediaType {
-    IMAGE,
-    VIDEO,
-    CAROUSEL_ALBUM
-}
-
-data class InstagramStoryItem(
-    val id: String,
-    val mediaType: InstagramMediaType,
-    val mediaUrl: String,
-    val thumbnailUrl: String = "",
-    val caption: String = "",
-    val permalink: String = "",
-    val timestampFa: String = "",
-    val isLiveStory: Boolean = true
-)
-
-data class InstagramStoryTrayGroup(
-    val id: String,
-    val username: String,
-    val displayName: String,
-    val avatarUrl: String,
-    val isActiveStoryBucket: Boolean = true,
-    val badgeLabel: String = "استوری",
-    val items: List<InstagramStoryItem>
-)
-
-data class InstagramSession(
-    val cookieHeader: String = "",
-    val csrfToken: String = "",
-    val userId: String = "",
-    val username: String = "",
-    val userAgent: String = ""
-) {
-    val isAuthenticated: Boolean
-        get() = cookieHeader.contains("sessionid=") && cookieHeader.isNotBlank()
-}
-
-
-

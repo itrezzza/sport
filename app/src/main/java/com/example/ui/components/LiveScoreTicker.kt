@@ -183,7 +183,14 @@ fun LiveScoreTicker(
             .flatMap { league ->
                 league.matches
                     .filter { it.isLive }
-                    .map { match -> MatchEntry(match = match, leagueTitle = league.title, sport = league.sport) }
+                    .map { match ->
+                        MatchEntry(
+                            match = match,
+                            leagueTitle = league.title,
+                            sport = league.sport,
+                            leagueLogoUrl = league.logoUrl
+                        )
+                    }
             }
             .sortedBy { if (it.sport == 1) 0 else it.sport }
     }
@@ -203,13 +210,10 @@ fun LiveScoreTicker(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                LivePulseDot(
-                    color = if (liveEntries.isNotEmpty()) LiveCrimson else MaterialTheme.colorScheme.primary,
-                    size = 6.dp
-                )
+                PremierLeagueSectionTick(isLive = liveEntries.isNotEmpty())
                 Text(
                     text = "نتایج لحظه‌ای",
                     style = MaterialTheme.typography.titleSmall,
@@ -220,16 +224,22 @@ fun LiveScoreTicker(
                 )
                 if (liveEntries.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = LiveCrimson.copy(alpha = 0.14f)
+                        shape = RoundedCornerShape(7.dp),
+                        color = PlPlum
                     ) {
-                        RollingScoreText(
-                            text = "${SportsRepository.toPersianDigits(liveEntries.size)} زنده",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = LiveCrimson,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LivePulseIndicator(color = LiveCrimson, size = 4.5.dp)
+                            Text(
+                                text = "${SportsRepository.toPersianDigits(liveEntries.size)} زنده",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
                 if (lastUpdatedTime.isNotBlank() && liveEntries.isNotEmpty()) {
@@ -243,16 +253,18 @@ fun LiveScoreTicker(
                 }
             }
 
-            val syncTransition = rememberInfiniteTransition(label = "tickerSyncIcon")
-            val syncRotation by syncTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 850, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "tickerSyncRotation"
-            )
+            val syncRotationState = if (isLoading) {
+                val syncTransition = rememberInfiniteTransition(label = "tickerSyncIcon")
+                syncTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 850, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "tickerSyncRotation"
+                )
+            } else null
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +296,7 @@ fun LiveScoreTicker(
                             modifier = Modifier
                                 .size(17.dp)
                                 .graphicsLayer {
-                                    rotationZ = if (isLoading) syncRotation else 0f
+                                    rotationZ = syncRotationState?.value ?: 0f
                                 }
                                 .testTag("live_score_ticker_sync_icon")
                         )
@@ -292,11 +304,11 @@ fun LiveScoreTicker(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(99.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(9.dp),
+                    color = PlPlum,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(99.dp))
+                        .clip(RoundedCornerShape(9.dp))
                         .bouncyClickable(pressedScale = 0.94f, onClick = onOpenScoresTab)
                         .testTag("ticker_view_all_scores")
                 ) {
@@ -309,12 +321,12 @@ fun LiveScoreTicker(
                             text = "همهٔ نتایج",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = PlCyanAccent
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = "مشاهدهٔ همهٔ نتایج زنده",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = PlCyanAccent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -335,9 +347,12 @@ fun LiveScoreTicker(
                         items = liveEntries,
                         key = { it.match.id.ifBlank { "${it.leagueTitle}_${it.match.host.name}_${it.match.guest.name}" } }
                     ) { entry ->
-                        LiveScoreTickerCard(
-                            entry = entry,
-                            onClick = { onMatchClick(entry.match, entry.leagueTitle, entry.sport) }
+                        PremierLeagueMiniTickerBug(
+                            match = entry.match,
+                            leagueTitle = entry.leagueTitle,
+                            sportId = entry.sport,
+                            onClick = { onMatchClick(entry.match, entry.leagueTitle, entry.sport) },
+                            leagueLogoUrl = entry.leagueLogoUrl
                         )
                     }
                 }

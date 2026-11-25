@@ -2,46 +2,57 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Carbon Broadcast Studio (Dark Theme) Palette
-val MidnightBg = Color(0xFF0A0B0E)
-val MidnightSurface = Color(0xFF13151A)
-val MidnightSurfaceVariant = Color(0xFF1B1E26)
-val MidnightSurfaceElevated = Color(0xFF232732)
-val MidnightBorder = Color(0xFF262B36)
+// Cool Broadcast Dark Theme (Clean Obsidian-Slate, Emerald Green & Live Crimson)
+val MidnightBg = Color(0xFF0B0F14)             // Deep Clean Obsidian-Navy (matches windowBackground)
+val MidnightSurface = Color(0xFF131922)        // Crisp Neutral Dark Card Surface
+val MidnightSurfaceVariant = Color(0xFF1B2330) // Subtle Control Surface
+val MidnightSurfaceElevated = Color(0xFF222C3B)// Modal / Elevated Header Surface
+val MidnightBorder = Color(0xFF273244)         // Clean Slate Hairline
 
-val EmeraldNeon = Color(0xFF00E676)
-val EmeraldBright = Color(0xFF52F7A4)
-val EmeraldContainerDark = Color(0xFF0B3220)
-val OnEmeraldContainerDark = Color(0xFFB3FFDA)
+val EmeraldNeon = Color(0xFF00E676)            // Signature Crisp Emerald Accent
+val EmeraldBright = Color(0xFF69F0AE)
+val EmeraldDim = Color(0xFF10B981)
+val EmeraldContainerDark = Color(0xFF0C2A20)
+val OnEmeraldContainerDark = Color(0xFFA7F3D0)
 
-val BroadcastCyan = Color(0xFFFFB300) // Stadium Gold secondary accent
-val BroadcastCyanContainerDark = Color(0xFF332609)
+// Semantic aliases preserved for cross-component compatibility
+val ElectricLime = EmeraldNeon
+val ElectricLimeDim = EmeraldDim
+val ElectricLimeContainerDark = EmeraldContainerDark
+val OnElectricLimeContainerDark = OnEmeraldContainerDark
+val SolarGold = EmeraldNeon
+val SolarGoldDim = EmeraldDim
+val SolarGoldContainerDark = EmeraldContainerDark
+val OnSolarGoldContainerDark = OnEmeraldContainerDark
+val PitchLime = EmeraldNeon
 
-val PitchLime = Color(0xFF9DF24B)
-val LiveCrimson = Color(0xFFFF2E54)
-val LiveCrimsonContainerDark = Color(0xFF42111D)
-val LiveCrimsonTextDark = Color(0xFFFFB0C0)
+val BroadcastCyan = Color(0xFF38BDF8)          // Crisp Broadcast Sky Cyan
+val BroadcastCyanContainerDark = Color(0xFF0F2438)
 
-val AmberCard = Color(0xFFFFC107)
-val GoldMotm = Color(0xFFFFD54F)
-val InkWhite = Color(0xFFF5F7FA)
-val InkMutedDark = Color(0xFF949BA8)
+val LiveCrimson = Color(0xFFFF2E4C)            // Vivid Live Crimson Beacon
+val LiveCrimsonContainerDark = Color(0xFF2E121A)
+val LiveCrimsonTextDark = Color(0xFFFFB4C0)
 
-// Sports Broadsheet (Light Theme) Palette
-val DaylightBg = Color(0xFFF6F7F9)
+val AmberCard = Color(0xFFF59E0B)
+val GoldMotm = Color(0xFFFACC15)
+val InkWhite = Color(0xFFF8FAFC)               // Crisp Pure-Cool White
+val InkMutedDark = Color(0xFF94A3B8)           // Clean Slate Muted Text
+
+// Clean Daylight Light Theme (Crisp Cool White, Emerald Green & Royal Blue)
+val DaylightBg = Color(0xFFF8FAFC)
 val DaylightSurface = Color(0xFFFFFFFF)
-val DaylightSurfaceVariant = Color(0xFFECEFF3)
-val DaylightBorder = Color(0xFFE3E7EE)
+val DaylightSurfaceVariant = Color(0xFFF1F5F9)
+val DaylightBorder = Color(0xFFE2E8F0)
 
-val EmeraldLight = Color(0xFF008F4C)
-val EmeraldContainerLight = Color(0xFFD9F6E7)
-val OnEmeraldContainerLight = Color(0xFF044626)
+val EmeraldLight = Color(0xFF059669)           // Crisp Emerald Green for Light Surfaces
+val EmeraldContainerLight = Color(0xFFD1FAE5)
+val OnEmeraldContainerLight = Color(0xFF064E3B)
 
-val BroadcastCyanLight = Color(0xFFD97706) // Warm Amber secondary accent
-val BroadcastCyanContainerLight = Color(0xFFFEF3C7)
+val BroadcastCyanLight = Color(0xFF0284C7)
+val BroadcastCyanContainerLight = Color(0xFFE0F2FE)
 
 val LiveCrimsonLight = Color(0xFFE11D48)
-val LiveCrimsonContainerLight = Color(0xFFFFE8EE)
+val LiveCrimsonContainerLight = Color(0xFFFFE4EA)
 
-val InkDark = Color(0xFF11151C)
-val InkMutedLight = Color(0xFF606978)
+val InkDark = Color(0xFF0F172A)
+val InkMutedLight = Color(0xFF64748B)

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "KhateBazi"
+rootProject.name = "beIN"
 
 include(":app")

@@ -34,7 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.NewsArticle
 
@@ -104,7 +106,7 @@ fun HomeSportsNewsSection(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "تازه‌ترین خبرها و گزارش‌ها",
+                        text = "خبرها و گزارش‌های ورزشی",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -193,8 +195,9 @@ private fun HomeLeadNewsCard(
     modifier: Modifier = Modifier
 ) {
     val snippet = article.summary.ifBlank {
-        "گزارش و جزئیات کامل خبر در ${article.sourceName}"
+        "مشاهدهٔ جزئیات و متن کامل این گزارش ورزشی"
     }
+    val publishedTime = article.cleanPublishedTime()
 
     Card(
         onClick = onClick,
@@ -215,7 +218,6 @@ private fun HomeLeadNewsCard(
             ) {
                 HomeNewsCoverImage(
                     imageUrl = article.imageUrl,
-                    categoryLabel = article.category.labelFa,
                     contentDescription = article.title,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -232,47 +234,30 @@ private fun HomeLeadNewsCard(
                             )
                         )
                 )
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (publishedTime.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(99.dp),
-                        color = MaterialTheme.colorScheme.primary
+                        color = Color.Black.copy(alpha = 0.58f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(12.dp)
                     ) {
-                        Text(
-                            text = article.category.labelFa,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    if (article.publishedAtFa.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = Color.Black.copy(alpha = 0.58f)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Schedule,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = article.publishedAtFa,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.92f)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = publishedTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.92f)
+                            )
                         }
                     }
                 }
@@ -311,8 +296,9 @@ private fun HomeCompactNewsCard(
     modifier: Modifier = Modifier
 ) {
     val snippet = article.summary.ifBlank {
-        "گزارش و جزئیات کامل خبر در ${article.sourceName}"
+        "مشاهدهٔ جزئیات و متن کامل این گزارش ورزشی"
     }
+    val publishedTime = article.cleanPublishedTime()
 
     Card(
         onClick = onClick,
@@ -334,7 +320,6 @@ private fun HomeCompactNewsCard(
         ) {
             HomeNewsCoverImage(
                 imageUrl = article.imageUrl,
-                categoryLabel = article.category.labelFa,
                 contentDescription = article.title,
                 modifier = Modifier
                     .width(108.dp)
@@ -346,33 +331,6 @@ private fun HomeCompactNewsCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
-                    ) {
-                        Text(
-                            text = article.category.labelFa,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                    if (article.publishedAtFa.isNotBlank()) {
-                        Text(
-                            text = article.publishedAtFa,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-
                 Text(
                     text = article.title,
                     style = MaterialTheme.typography.titleSmall,
@@ -389,6 +347,15 @@ private fun HomeCompactNewsCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                if (publishedTime.isNotBlank()) {
+                    Text(
+                        text = publishedTime,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -397,7 +364,6 @@ private fun HomeCompactNewsCard(
 @Composable
 private fun HomeNewsCoverImage(
     imageUrl: String,
-    categoryLabel: String,
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
@@ -412,39 +378,26 @@ private fun HomeNewsCoverImage(
             .build()
     }
 
-    if (request != null) {
-        SubcomposeAsyncImage(
-            model = request,
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-            loading = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    HomeNewsShimmerOverlay(modifier = Modifier.fillMaxSize())
-                }
-            },
-            error = {
-                HomeNewsMinimalPlaceholder(
-                    categoryLabel = categoryLabel,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        )
-    } else {
-        HomeNewsMinimalPlaceholder(
-            categoryLabel = categoryLabel,
-            modifier = modifier
-        )
+    var imageLoaded by remember(imageUrl) { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        if (!imageLoaded || request == null) {
+            HomeNewsMinimalPlaceholder(modifier = Modifier.fillMaxSize())
+        }
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onSuccess = { imageLoaded = true },
+                onError = { imageLoaded = false },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
 @Composable
 private fun HomeNewsMinimalPlaceholder(
-    categoryLabel: String,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -458,25 +411,12 @@ private fun HomeNewsMinimalPlaceholder(
         ),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Newspaper,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                modifier = Modifier.size(22.dp)
-            )
-            Text(
-                text = categoryLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Icon(
+            imageVector = Icons.Rounded.Newspaper,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 

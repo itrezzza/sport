@@ -15,19 +15,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -35,7 +31,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -50,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -59,23 +55,29 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppTab
+import com.example.data.model.TeamInfo
 import com.example.notifications.MatchNotificationManager
+import com.example.ui.components.BroadcastPlayerController
 import com.example.ui.components.FullscreenBroadcastPlayerOverlay
-import com.example.ui.components.InstagramAccountsSheet
-import com.example.ui.components.InstagramLoginModal
-import com.example.ui.components.InstagramStoryViewerModal
 import com.example.ui.components.KeepActivityScreenOnEffect
 import com.example.ui.components.KhateBaziBottomBar
 import com.example.ui.components.KhateBaziTopBar
 import com.example.ui.components.NotificationSettingsSheet
+import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.components.TabIconWithLiveBadge
 import com.example.ui.components.WatchSourceChooserSheet
 import com.example.ui.components.rememberBroadcastPlayerController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import com.example.ui.screens.BroadcastScreen
+import com.example.ui.screens.FavoritesScreen
+import com.example.ui.screens.HighlightsScreen
 import com.example.ui.screens.MatchDetailModal
 import com.example.ui.screens.NewsReaderModal
 import com.example.ui.screens.NewsScreen
+import com.example.ui.screens.PlayerProfileSheet
 import com.example.ui.screens.ScoresScreen
+import com.example.ui.screens.TeamProfileSheet
 import com.example.ui.theme.KhateBaziTheme
 import com.example.ui.viewmodel.SportsViewModel
 
@@ -88,16 +90,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleDeepLinkIntent(intent)
         setContent {
-            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val isDarkTheme by remember(viewModel) {
+                viewModel.settings.map { it.isDarkTheme }
+            }.collectAsStateWithLifecycle(initialValue = viewModel.settings.value.isDarkTheme)
 
-            DisposableEffect(settings.isDarkTheme) {
+            DisposableEffect(isDarkTheme) {
                 enableEdgeToEdge(
-                    statusBarStyle = if (settings.isDarkTheme) {
+                    statusBarStyle = if (isDarkTheme) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     },
-                    navigationBarStyle = if (settings.isDarkTheme) {
+                    navigationBarStyle = if (isDarkTheme) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -107,7 +111,7 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                KhateBaziTheme(darkTheme = settings.isDarkTheme) {
+                KhateBaziTheme(darkTheme = isDarkTheme) {
                     KhateBaziApp(viewModel = viewModel)
                 }
             }
@@ -132,20 +136,27 @@ class MainActivity : ComponentActivity() {
 private fun KhateBaziApp(viewModel: SportsViewModel) {
     val context = LocalContext.current
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val notificationSettings by viewModel.notificationSettings.collectAsStateWithLifecycle()
-    val watchedMatches by viewModel.watchedMatches.collectAsStateWithLifecycle()
-    val broadcast by viewModel.broadcast.collectAsStateWithLifecycle()
-    val scores by viewModel.scores.collectAsStateWithLifecycle()
-    val news by viewModel.news.collectAsStateWithLifecycle()
-    val detail by viewModel.detail.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+
+    // Collect only narrow playback fields at root so score/search updates never recompose the root Scaffold
+    val streamUrl by remember(viewModel) {
+        viewModel.broadcast.map { it.streamUrl }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val hasActiveProgram by remember(viewModel) {
+        viewModel.broadcast.map { it.activeProgramId != null || !it.streamUrl.isNullOrBlank() }
+    }.collectAsStateWithLifecycle(initialValue = false)
 
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showNotificationSheet by remember { mutableStateOf(false) }
-    var showInstagramAccountsSheet by remember { mutableStateOf(false) }
-    var showInstagramLoginModal by remember { mutableStateOf(false) }
+    var showStartupSplash by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        if (showStartupSplash) {
+            delay(850L)
+            showStartupSplash = false
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -159,19 +170,23 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
         }
     }
 
-    fun runWithNotificationPermission(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                pendingNotificationAction = action
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                return
+    val runWithNotificationPermission: (() -> Unit) -> Unit = remember(context) {
+        { action ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    pendingNotificationAction = action
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    action()
+                }
+            } else {
+                action()
             }
         }
-        action()
     }
 
     LaunchedEffect(toastMessage) {
@@ -183,14 +198,22 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
     }
 
     val playerController = rememberBroadcastPlayerController(
-        streamUrl = broadcast.streamUrl,
-        onPlayerError = { viewModel.onPlayerError(it) }
+        streamUrl = streamUrl,
+        onPlayerError = viewModel::onPlayerError
     )
-    KeepActivityScreenOnEffect(
-        enabled = broadcast.activeProgramId != null || !broadcast.streamUrl.isNullOrBlank()
-    )
+    KeepActivityScreenOnEffect(enabled = hasActiveProgram)
 
-    if (currentTab != AppTab.BROADCAST && !detail.isOpen && !broadcast.isFullscreen && news.selectedArticle == null && scores.activeStoryGroupIndex == null) {
+    val hasAnyOverlayOpen by remember(viewModel) {
+        kotlinx.coroutines.flow.combine(
+            viewModel.detail.map { it.isOpen },
+            viewModel.broadcast.map { it.isFullscreen },
+            viewModel.news.map { it.selectedArticle != null },
+            viewModel.selectedTeamProfile.map { it != null },
+            viewModel.selectedPlayerProfile.map { it != null }
+        ) { a, b, c, d, e -> a || b || c || d || e }
+    }.collectAsStateWithLifecycle(initialValue = false)
+
+    if (currentTab != AppTab.BROADCAST && !hasAnyOverlayOpen) {
         BackHandler { viewModel.selectTab(AppTab.BROADCAST) }
     }
 
@@ -198,234 +221,322 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavigationRail = maxWidth >= 600.dp
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            topBar = {
-                KhateBaziTopBar(
-                    liveCount = scores.liveCount,
-                    watchedCount = watchedMatches.size,
-                    isDarkTheme = settings.isDarkTheme,
-                    isRefreshing = scores.isLoading || scores.isLoadingStories || broadcast.isLoadingPrograms || news.isLoading,
-                    onRefreshClick = {
-                        viewModel.refreshLiveScores()
-                        viewModel.refreshInstagramStories()
-                        viewModel.loadPrograms()
-                        viewModel.loadNews()
-                    },
-                    onOpenNotificationSettings = { showNotificationSheet = true },
-                    onToggleTheme = { viewModel.toggleTheme() }
-                )
-            },
-            bottomBar = {
-                if (!useNavigationRail) {
-                    KhateBaziBottomBar(
-                        currentTab = currentTab,
-                        liveCount = scores.liveCount,
-                        onSelectTab = { viewModel.selectTab(it) }
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                topBar = {
+                    TopBarHost(
+                        viewModel = viewModel,
+                        onOpenNotificationSettings = { showNotificationSheet = true }
                     )
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useNavigationRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        Spacer(modifier = Modifier.weight(0.2f))
-                        AppTab.entries.forEach { tab ->
-                            val selected = currentTab == tab
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { viewModel.selectTab(tab) },
-                                icon = {
-                                    TabIconWithLiveBadge(
-                                        tab = tab,
-                                        selected = selected,
-                                        liveCount = scores.liveCount,
-                                        tint = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.labelFa,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                modifier = Modifier
-                                    .padding(vertical = 6.dp)
-                                    .testTag("rail_tab_${tab.route}")
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
+                },
+                bottomBar = {
+                    if (!useNavigationRail) {
+                        BottomBarHost(
+                            viewModel = viewModel,
+                            currentTab = currentTab
+                        )
                     }
                 }
-
-                Box(
+            ) { innerPadding ->
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxSize()
+                        .padding(innerPadding)
                 ) {
-                    AnimatedContent(
-                        targetState = currentTab,
-                        transitionSpec = {
-                            val forward = targetState.ordinal > initialState.ordinal
-                            val enter = slideInHorizontally(
-                                animationSpec = tween(280),
-                                initialOffsetX = { fullWidth ->
-                                    if (forward) -fullWidth / 5 else fullWidth / 5
-                                }
-                            ) + fadeIn(tween(260)) + scaleIn(
-                                initialScale = 0.98f,
-                                animationSpec = tween(260)
-                            )
-                            val exit = slideOutHorizontally(
-                                animationSpec = tween(220),
-                                targetOffsetX = { fullWidth ->
-                                    if (forward) fullWidth / 6 else -fullWidth / 6
-                                }
-                            ) + fadeOut(tween(180))
-                            enter.togetherWith(exit)
-                        },
-                        label = "screenTransition"
-                    ) { tab ->
-                        when (tab) {
-                            AppTab.BROADCAST -> BroadcastScreen(
-                                broadcastState = broadcast,
-                                scoresState = scores,
-                                featuredNews = news.articles,
-                                isLoadingNews = news.isLoading,
-                                onFilterChange = { viewModel.setBroadcastFilter(it) },
-                                onMergedGameClick = { viewModel.onMergedGameClicked(it) },
-                                onMatchClick = { match, league, sport ->
-                                    viewModel.openMatchDetail(match, league, sport)
-                                },
-                                onViewAllScoresClick = { viewModel.selectTab(AppTab.SCORES) },
-                                onRefreshScores = { viewModel.refreshLiveScores(isUserInitiated = true) },
-                                onNewsClick = { viewModel.openNewsArticle(it) },
-                                onViewAllNewsClick = { viewModel.selectTab(AppTab.NEWS) },
-                                onSelectQuality = { viewModel.selectStreamQuality(it) },
-                                onToggleFullscreen = { viewModel.setFullscreen(it) },
-                                onClosePlayer = { viewModel.clearMedia() },
-                                onPlayerError = { viewModel.onPlayerError(it) },
-                                onSearchChange = { viewModel.updateBroadcastSearch(it) },
-                                onRefreshPrograms = { viewModel.loadPrograms() },
-                                playerController = playerController
-                            )
+                    if (useNavigationRail) {
+                        NavigationRailHost(
+                            viewModel = viewModel,
+                            currentTab = currentTab
+                        )
+                    }
 
-                            AppTab.SCORES -> ScoresScreen(
-                                scoresState = scores,
-                                watchedMatchIds = watchedMatches.keys,
-                                onFilterChange = { viewModel.setScoreFilter(it) },
-                                onSportChange = { viewModel.setSportCategory(it) },
-                                onSearchChange = { viewModel.updateScoreSearch(it) },
-                                onRefreshClick = {
-                                    viewModel.refreshLiveScores(isUserInitiated = true)
-                                    viewModel.refreshInstagramStories()
-                                },
-                                onMatchClick = { match, league, sport ->
-                                    viewModel.openMatchDetail(match, league, sport)
-                                },
-                                onToggleWatchMatch = { match, leagueTitle ->
-                                    if (watchedMatches.containsKey(match.id)) {
-                                        viewModel.toggleWatchMatch(match, leagueTitle)
-                                    } else {
-                                        runWithNotificationPermission {
-                                            viewModel.toggleWatchMatch(match, leagueTitle)
-                                        }
-                                    }
-                                },
-                                onOpenStoryGroup = { groupIndex ->
-                                    viewModel.openStoryGroup(groupIndex)
-                                },
-                                onRefreshStories = {
-                                    viewModel.refreshInstagramStories()
-                                },
-                                onManageStoryAccounts = {
-                                    showInstagramAccountsSheet = true
-                                },
-                                onLoginInstagram = {
-                                    showInstagramLoginModal = true
-                                }
-                            )
-
-                            AppTab.NEWS -> NewsScreen(
-                                newsState = news,
-                                onCategoryChange = { viewModel.setNewsCategory(it) },
-                                onSearchChange = { viewModel.updateNewsSearch(it) },
-                                onRefreshClick = { viewModel.loadNews() },
-                                onArticleClick = { viewModel.openNewsArticle(it) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Crossfade(
+                            targetState = currentTab,
+                            animationSpec = tween(durationMillis = 110),
+                            label = "screenTransition"
+                        ) { tab ->
+                            TabScreenHost(
+                                tab = tab,
+                                viewModel = viewModel,
+                                playerController = playerController,
+                                runWithNotificationPermission = runWithNotificationPermission
                             )
                         }
                     }
                 }
             }
         }
+
+        OverlaysHost(
+            viewModel = viewModel,
+            playerController = playerController,
+            showNotificationSheet = showNotificationSheet,
+            onDismissNotificationSheet = { showNotificationSheet = false },
+            runWithNotificationPermission = runWithNotificationPermission
+        )
+
+        if (showStartupSplash) {
+            StartupSplashOverlay(
+                visible = true,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopBarHost(
+    viewModel: SportsViewModel,
+    onOpenNotificationSettings: () -> Unit
+) {
+    val liveCount by remember(viewModel) {
+        viewModel.scores.map { it.liveCount }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val watchedCount by remember(viewModel) {
+        viewModel.watchedMatches.map { it.size }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+    val isDarkTheme by remember(viewModel) {
+        viewModel.settings.map { it.isDarkTheme }
+    }.collectAsStateWithLifecycle(initialValue = true)
+    val isRefreshing by remember(viewModel) {
+        kotlinx.coroutines.flow.combine(
+            viewModel.scores.map { it.isLoading },
+            viewModel.broadcast.map { it.isLoadingPrograms },
+            viewModel.news.map { it.isLoading }
+        ) { s, b, n -> s || b || n }
+    }.collectAsStateWithLifecycle(initialValue = false)
+
+    KhateBaziTopBar(
+        liveCount = liveCount,
+        watchedCount = watchedCount,
+        isDarkTheme = isDarkTheme,
+        isRefreshing = isRefreshing,
+        onRefreshClick = {
+            viewModel.refreshLiveScores()
+            viewModel.loadPrograms()
+            viewModel.loadNews()
+        },
+        onOpenNotificationSettings = onOpenNotificationSettings,
+        onToggleTheme = viewModel::toggleTheme
+    )
+}
+
+@Composable
+private fun BottomBarHost(
+    viewModel: SportsViewModel,
+    currentTab: AppTab
+) {
+    val liveCount by remember(viewModel) {
+        viewModel.scores.map { it.liveCount }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+
+    KhateBaziBottomBar(
+        currentTab = currentTab,
+        liveCount = liveCount,
+        onSelectTab = viewModel::selectTab
+    )
+}
+
+@Composable
+private fun NavigationRailHost(
+    viewModel: SportsViewModel,
+    currentTab: AppTab
+) {
+    val liveCount by remember(viewModel) {
+        viewModel.scores.map { it.liveCount }
+    }.collectAsStateWithLifecycle(initialValue = 0)
+
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
+        modifier = Modifier.fillMaxHeight()
+    ) {
+        Spacer(modifier = Modifier.weight(0.2f))
+        AppTab.entries.forEach { tab ->
+            val selected = currentTab == tab
+            NavigationRailItem(
+                selected = selected,
+                onClick = { viewModel.selectTab(tab) },
+                icon = {
+                    TabIconWithLiveBadge(
+                        tab = tab,
+                        selected = selected,
+                        liveCount = liveCount,
+                        tint = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                },
+                label = {
+                    Text(
+                        text = tab.labelFa,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                modifier = Modifier
+                    .padding(vertical = 6.dp)
+                    .testTag("rail_tab_${tab.route}")
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TabScreenHost(
+    tab: AppTab,
+    viewModel: SportsViewModel,
+    playerController: BroadcastPlayerController,
+    runWithNotificationPermission: (() -> Unit) -> Unit
+) {
+    when (tab) {
+        AppTab.BROADCAST -> {
+            val broadcast by viewModel.broadcast.collectAsStateWithLifecycle()
+            BroadcastScreen(
+                broadcastState = broadcast,
+                onFilterChange = viewModel::setBroadcastFilter,
+                onMergedGameClick = viewModel::onMergedGameClicked,
+                onSelectQuality = viewModel::selectStreamQuality,
+                onToggleFullscreen = viewModel::setFullscreen,
+                onClosePlayer = viewModel::clearMedia,
+                onPlayerError = viewModel::onPlayerError,
+                onSearchChange = viewModel::updateBroadcastSearch,
+                onRefreshPrograms = viewModel::loadPrograms,
+                playerController = playerController
+            )
+        }
+
+        AppTab.HIGHLIGHTS -> {
+            val broadcast by viewModel.broadcast.collectAsStateWithLifecycle()
+            HighlightsScreen(
+                broadcastState = broadcast,
+                onHighlightClick = viewModel::playMatchHighlight,
+                onToggleFullscreen = viewModel::setFullscreen,
+                onClosePlayer = viewModel::clearMedia,
+                onPlayerError = viewModel::onPlayerError,
+                onRefreshHighlights = viewModel::loadMatchHighlights,
+                playerController = playerController
+            )
+        }
+
+        AppTab.SCORES -> {
+            val scores by viewModel.scores.collectAsStateWithLifecycle()
+            val watchedMatches by viewModel.watchedMatches.collectAsStateWithLifecycle()
+            ScoresScreen(
+                scoresState = scores,
+                watchedMatchIds = watchedMatches.keys,
+                onFilterChange = viewModel::setScoreFilter,
+                onSportChange = viewModel::setSportCategory,
+                onSearchChange = viewModel::updateScoreSearch,
+                onRefreshClick = { viewModel.refreshLiveScores(isUserInitiated = true) },
+                onMatchClick = viewModel::openMatchDetail,
+                onToggleWatchMatch = { match, leagueTitle ->
+                    if (watchedMatches.containsKey(match.id)) {
+                        viewModel.toggleWatchMatch(match, leagueTitle)
+                    } else {
+                        runWithNotificationPermission {
+                            viewModel.toggleWatchMatch(match, leagueTitle)
+                        }
+                    }
+                }
+            )
+        }
+
+        AppTab.NEWS -> {
+            val news by viewModel.news.collectAsStateWithLifecycle()
+            NewsScreen(
+                newsState = news,
+                onRefreshClick = viewModel::loadNews,
+                onArticleClick = viewModel::openNewsArticle
+            )
+        }
+
+        AppTab.FAVORITES -> {
+            val favoriteTeams by viewModel.favoriteTeams.collectAsStateWithLifecycle()
+            val leagues by remember(viewModel) {
+                viewModel.scores.map { it.leagues }
+            }.collectAsStateWithLifecycle(initialValue = emptyList())
+            val watchedMatches by viewModel.watchedMatches.collectAsStateWithLifecycle()
+            val notificationSettings by viewModel.notificationSettings.collectAsStateWithLifecycle()
+            FavoritesScreen(
+                favoriteTeams = favoriteTeams,
+                leagues = leagues,
+                watchedMatches = watchedMatches.values.toList(),
+                notificationSettings = notificationSettings,
+                onToggleFavoriteTeam = viewModel::toggleFavoriteTeam,
+                onTeamClick = viewModel::openTeamProfile,
+                onMatchClick = viewModel::openMatchDetail,
+                onToggleWatchMatch = { match, leagueTitle ->
+                    if (watchedMatches.containsKey(match.id)) {
+                        viewModel.toggleWatchMatch(match, leagueTitle)
+                    } else {
+                        runWithNotificationPermission {
+                            viewModel.toggleWatchMatch(match, leagueTitle)
+                        }
+                    }
+                },
+                onUnwatchMatch = viewModel::unwatchMatch,
+                onUpdateNotificationSettings = viewModel::updateNotificationSettings,
+                onSendTestNotification = {
+                    runWithNotificationPermission {
+                        viewModel.sendTestNotification()
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverlaysHost(
+    viewModel: SportsViewModel,
+    playerController: BroadcastPlayerController,
+    showNotificationSheet: Boolean,
+    onDismissNotificationSheet: () -> Unit,
+    runWithNotificationPermission: (() -> Unit) -> Unit
+) {
+    val watchedMatches by viewModel.watchedMatches.collectAsStateWithLifecycle()
+    val favoriteTeams by viewModel.favoriteTeams.collectAsStateWithLifecycle()
+    val favoriteTeamNames = remember(favoriteTeams) {
+        favoriteTeams.map { it.name.lowercase() }.toSet()
     }
 
     if (showNotificationSheet) {
+        val notificationSettings by viewModel.notificationSettings.collectAsStateWithLifecycle()
         NotificationSettingsSheet(
             notificationSettings = notificationSettings,
             watchedMatches = watchedMatches.values.toList(),
-            onUpdateSettings = { viewModel.updateNotificationSettings(it) },
-            onUnwatchMatch = { viewModel.unwatchMatch(it) },
+            onUpdateSettings = viewModel::updateNotificationSettings,
+            onUnwatchMatch = viewModel::unwatchMatch,
             onSendTestNotification = {
                 runWithNotificationPermission {
                     viewModel.sendTestNotification()
                 }
             },
-            onDismiss = { showNotificationSheet = false }
+            onDismiss = onDismissNotificationSheet
         )
     }
 
-    if (showInstagramAccountsSheet) {
-        InstagramAccountsSheet(
-            accounts = scores.instagramUsernames,
-            isAuthenticated = scores.instagramSession.isAuthenticated,
-            connectedUsername = scores.instagramSession.username,
-            onLoginClick = { showInstagramLoginModal = true },
-            onLogoutClick = { viewModel.logoutInstagramAccount() },
-            onAddAccount = { viewModel.addInstagramUsername(it) },
-            onRemoveAccount = { viewModel.removeInstagramUsername(it) },
-            onDismiss = { showInstagramAccountsSheet = false }
-        )
-    }
-
-    if (showInstagramLoginModal) {
-        InstagramLoginModal(
-            onSessionCaptured = { session ->
-                showInstagramLoginModal = false
-                viewModel.onInstagramSessionCaptured(session)
-            },
-            onManualSessionSubmit = { raw ->
-                val connected = viewModel.connectWithManualSessionId(raw)
-                if (connected) {
-                    showInstagramLoginModal = false
-                }
-                connected
-            },
-            onDismiss = { showInstagramLoginModal = false }
-        )
-    }
-
-    broadcast.watchChooserGame?.let { game ->
+    val watchChooserGame by remember(viewModel) {
+        viewModel.broadcast.map { it.watchChooserGame }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    watchChooserGame?.let { game ->
         WatchSourceChooserSheet(
             game = game,
             onSelectSource = { source -> viewModel.selectProgramFromChooser(game, source) },
-            onDismiss = { viewModel.dismissWatchChooser() }
+            onDismiss = viewModel::dismissWatchChooser
         )
     }
 
+    val news by viewModel.news.collectAsStateWithLifecycle()
     AnimatedVisibility(
         visible = news.selectedArticle != null,
         enter = slideInVertically(
@@ -434,22 +545,23 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
                 stiffness = Spring.StiffnessMediumLow
             ),
             initialOffsetY = { it / 3 }
-        ) + fadeIn(tween(240)),
+        ) + fadeIn(tween(200)),
         exit = slideOutVertically(
-            animationSpec = tween(200),
+            animationSpec = tween(170),
             targetOffsetY = { it / 3 }
-        ) + fadeOut(tween(180))
+        ) + fadeOut(tween(150))
     ) {
         news.selectedArticle?.let { article ->
             NewsReaderModal(
                 article = article,
                 articleBody = news.articleBody,
                 isLoadingBody = news.isLoadingArticleBody,
-                onClose = { viewModel.closeNewsArticle() }
+                onClose = viewModel::closeNewsArticle
             )
         }
     }
 
+    val detail by viewModel.detail.collectAsStateWithLifecycle()
     AnimatedVisibility(
         visible = detail.isOpen,
         enter = slideInVertically(
@@ -458,11 +570,11 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
                 stiffness = Spring.StiffnessMediumLow
             ),
             initialOffsetY = { it / 3 }
-        ) + fadeIn(tween(240)),
+        ) + fadeIn(tween(200)),
         exit = slideOutVertically(
-            animationSpec = tween(200),
+            animationSpec = tween(170),
             targetOffsetY = { it / 3 }
-        ) + fadeOut(tween(180))
+        ) + fadeOut(tween(150))
     ) {
         if (detail.isOpen) {
             val detailMatch = detail.match
@@ -481,38 +593,100 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
                         }
                     }
                 },
-                onSelectTab = { viewModel.selectDetailTab(it) },
-                onToggleHighlight = { viewModel.toggleHighlightVideo(it) },
-                onCloseHighlight = { viewModel.closeHighlightVideo() },
-                onClose = { viewModel.closeMatchDetail() }
+                onSelectTab = viewModel::selectDetailTab,
+                onToggleHighlight = viewModel::toggleHighlightVideo,
+                onCloseHighlight = viewModel::closeHighlightVideo,
+                onClose = viewModel::closeMatchDetail,
+                onTeamClick = viewModel::openTeamProfile,
+                onPlayerClick = viewModel::openPlayerProfile,
+                onPlayerNameClick = viewModel::openPlayerProfileByName,
+                favoriteTeamNames = favoriteTeamNames,
+                onToggleFavoriteTeam = viewModel::toggleFavoriteTeam
             )
         }
     }
 
+    val selectedTeamProfile by viewModel.selectedTeamProfile.collectAsStateWithLifecycle()
     AnimatedVisibility(
-        visible = scores.activeStoryGroupIndex != null,
-        enter = scaleIn(initialScale = 0.94f, animationSpec = tween(220)) + fadeIn(tween(220)),
-        exit = fadeOut(tween(180))
+        visible = selectedTeamProfile != null,
+        enter = slideInVertically(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            initialOffsetY = { it / 3 }
+        ) + fadeIn(tween(200)),
+        exit = slideOutVertically(
+            animationSpec = tween(170),
+            targetOffsetY = { it / 3 }
+        ) + fadeOut(tween(150))
     ) {
-        val activeGroupIdx = scores.activeStoryGroupIndex
-        if (activeGroupIdx != null) {
-            InstagramStoryViewerModal(
-                groups = scores.storyGroups,
-                activeGroupIndex = activeGroupIdx,
-                activeSlideIndex = scores.activeStorySlideIndex,
-                onNextSlide = { viewModel.nextStorySlide() },
-                onPrevSlide = { viewModel.prevStorySlide() },
-                onClose = { viewModel.closeStoryViewer() }
+        selectedTeamProfile?.let { profile ->
+            val isFav = profile.teamName.lowercase() in favoriteTeamNames
+            TeamProfileSheet(
+                profile = profile,
+                isFavorite = isFav,
+                onToggleFavorite = {
+                    viewModel.toggleFavoriteTeam(
+                        team = TeamInfo(name = profile.teamName, logoUrl = profile.logoUrl),
+                        leagueTitle = profile.leagueTitle,
+                        sport = profile.sport
+                    )
+                },
+                onMatchClick = { match, league, sport ->
+                    viewModel.closeTeamProfile()
+                    viewModel.openMatchDetail(match, league, sport)
+                },
+                onBroadcastClick = { game ->
+                    viewModel.closeTeamProfile()
+                    viewModel.selectTab(AppTab.BROADCAST)
+                    viewModel.onMergedGameClicked(game)
+                },
+                onPlayerClick = viewModel::openPlayerProfile,
+                onArticleClick = viewModel::openNewsArticle,
+                onClose = viewModel::closeTeamProfile
             )
         }
     }
 
-        if (broadcast.isFullscreen && !broadcast.streamUrl.isNullOrBlank()) {
-            FullscreenBroadcastPlayerOverlay(
-                controller = playerController,
-                programTitle = broadcast.activeProgramTitle,
-                onExitFullscreen = { viewModel.setFullscreen(false) }
+    val selectedPlayerProfile by viewModel.selectedPlayerProfile.collectAsStateWithLifecycle()
+    AnimatedVisibility(
+        visible = selectedPlayerProfile != null,
+        enter = slideInVertically(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            initialOffsetY = { it / 3 }
+        ) + fadeIn(tween(200)),
+        exit = slideOutVertically(
+            animationSpec = tween(170),
+            targetOffsetY = { it / 3 }
+        ) + fadeOut(tween(150))
+    ) {
+        selectedPlayerProfile?.let { profile ->
+            PlayerProfileSheet(
+                profile = profile,
+                onTeamClick = { teamName, teamLogo ->
+                    viewModel.closePlayerProfile()
+                    viewModel.openTeamProfile(
+                        team = TeamInfo(name = teamName, logoUrl = teamLogo),
+                        leagueTitle = profile.leagueTitle
+                    )
+                },
+                onClose = viewModel::closePlayerProfile
             )
         }
+    }
+
+    val fullscreenInfo by remember(viewModel) {
+        viewModel.broadcast.map { Triple(it.isFullscreen, it.streamUrl, it.activeProgramTitle) }
+    }.collectAsStateWithLifecycle(initialValue = Triple(false, null, ""))
+    if (fullscreenInfo.first && !fullscreenInfo.second.isNullOrBlank()) {
+        FullscreenBroadcastPlayerOverlay(
+            controller = playerController,
+            programTitle = fullscreenInfo.third,
+            onExitFullscreen = { viewModel.setFullscreen(false) }
+        )
     }
 }

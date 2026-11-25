@@ -1,5 +1,5 @@
 {
-  "name": "خط بازی",
+  "name": "beIN",
   "description": "مرکز پخش زنده مسابقات ورزشی و نتایج لحظه‌به‌لحظه",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

@@ -1,10 +1,17 @@
 package com.example.ui.components
 
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,18 +27,82 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import kotlinx.coroutines.delay
+
+@Volatile
+private var cachedReducedMotionFlag: Boolean? = null
+
+/**
+ * Checks Android accessibility animator duration scale once and caches it to avoid repeated IPC during scrolling.
+ */
+@Composable
+fun rememberReducedMotionEnabled(): Boolean {
+    val existing = cachedReducedMotionFlag
+    if (existing != null) return existing
+    val context = LocalContext.current
+    return remember(context) {
+        val value = try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Throwable) {
+            false
+        }
+        cachedReducedMotionFlag = value
+        value
+    }
+}
+
+/**
+ * Deferred live blink & radar animation states.
+ * IMPORTANT: Callers must read `.value` ONLY inside `Canvas {}`, `drawWithContent {}`, or `graphicsLayer {}`
+ * so the surrounding composable NEVER recomposes at 60fps.
+ */
+@Composable
+fun rememberDeferredLivePulseStates(
+    label: String = "livePulse",
+    minAlpha: Float = 0.14f,
+    blinkDurationMs: Int = 520
+): Pair<State<Float>, State<Float>> {
+    val reducedMotion = rememberReducedMotionEnabled()
+    if (reducedMotion) {
+        return remember { mutableFloatStateOf(1f) to mutableFloatStateOf(0.55f) }
+    }
+    val transition = rememberInfiniteTransition(label = label)
+    val blinkState = transition.animateFloat(
+        initialValue = 1f,
+        targetValue = minAlpha,
+        animationSpec = infiniteRepeatable(
+            animation = tween(blinkDurationMs, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "${label}_blink"
+    )
+    val radarState = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(blinkDurationMs * 2, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "${label}_radar"
+    )
+    return blinkState to radarState
+}
 
 /**
  * Provides tactile spring press scale + ripple + light haptic feedback.
@@ -42,12 +113,13 @@ fun Modifier.bouncyClickable(
     enableHaptics: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
+    val reducedMotion = rememberReducedMotionEnabled()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val haptic = LocalHapticFeedback.current
 
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) pressedScale else 1f,
+    val scaleState = animateFloatAsState(
+        targetValue = if (isPressed && enabled && !reducedMotion) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -56,10 +128,14 @@ fun Modifier.bouncyClickable(
     )
 
     this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        .then(
+            if (reducedMotion) Modifier
+            else Modifier.graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
+        )
         .clickable(
             interactionSource = interactionSource,
             indication = ripple(bounded = true),
@@ -74,7 +150,7 @@ fun Modifier.bouncyClickable(
 }
 
 /**
- * Staggered reveal animation for list items and cards.
+ * Zero-jank list item container (kept API-compatible without per-item LaunchedEffect scroll stutter).
  */
 @Composable
 fun StaggeredEntrance(
@@ -83,32 +159,12 @@ fun StaggeredEntrance(
     maxStaggerItems: Int = 8,
     content: @Composable () -> Unit
 ) {
-    val clampedIndex = index.coerceIn(0, maxStaggerItems)
-    val alpha = remember { Animatable(0f) }
-    val offsetY = remember { Animatable(24f) }
-
-    LaunchedEffect(Unit) {
-        delay(clampedIndex * 35L)
-        alpha.animateTo(1f, animationSpec = tween(260))
-    }
-    LaunchedEffect(Unit) {
-        delay(clampedIndex * 35L)
-        offsetY.animateTo(
-            targetValue = 0f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier.graphicsLayer {
-            this.alpha = alpha.value
-            this.translationY = offsetY.value
-        }
-    ) {
+    if (modifier == Modifier) {
         content()
+    } else {
+        Box(modifier = modifier) {
+            content()
+        }
     }
 }
 
@@ -123,11 +179,22 @@ fun RollingScoreText(
     fontWeight: FontWeight? = null,
     modifier: Modifier = Modifier
 ) {
+    if (rememberReducedMotionEnabled()) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            fontWeight = fontWeight,
+            modifier = modifier
+        )
+        return
+    }
+
     AnimatedContent(
         targetState = text,
         transitionSpec = {
-            (slideInVertically(tween(240)) { -it / 2 } + fadeIn(tween(200)))
-                .togetherWith(slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(160)))
+            (slideInVertically(tween(200)) { -it / 2 } + fadeIn(tween(160)))
+                .togetherWith(slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(130)))
         },
         label = "rollingScore",
         modifier = modifier
@@ -147,15 +214,16 @@ fun SmoothFadeVisibility(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val reducedMotion = rememberReducedMotionEnabled()
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(220)) + slideInVertically(
+        enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(200)) + slideInVertically(
             animationSpec = spring(
                 dampingRatio = Spring.DampingRatioLowBouncy,
                 stiffness = Spring.StiffnessMediumLow
             )
         ) { it / 6 },
-        exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 6 },
+        exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 6 },
         modifier = modifier
     ) {
         content()

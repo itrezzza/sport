@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">خط بازی</string>
-    <string name="cd_brand_logo">نشان خط بازی</string>
+    <string name="app_name">beIN</string>
+    <string name="cd_brand_logo">لوگوی beIN</string>
     <string name="cd_refresh">به‌روزرسانی</string>
     <string name="cd_close">بستن</string>
     <string name="cd_fullscreen">تمام‌صفحه</string>

@@ -165,7 +165,7 @@ object MatchNotificationManager {
             channelId = CHANNEL_LIVE_SCORES,
             notificationId = 90090,
             matchId = "",
-            title = "⚽ اعلان آزمایشی خط بازی",
+            title = "⚽ اعلان آزمایشی beIN",
             body = "اعلان‌های تغییر نتیجه و یادآور شروع مسابقات فعال هستند."
         )
     }

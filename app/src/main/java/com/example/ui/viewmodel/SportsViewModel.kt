@@ -3,34 +3,37 @@ package com.example.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import android.webkit.CookieManager
 import com.example.data.model.AppTab
 import com.example.data.model.BroadcastFilter
 import com.example.data.model.BroadcastProgram
 import com.example.data.model.BroadcastSource
 import com.example.data.model.ConnectionSettings
+import com.example.data.model.FavoriteTeam
 import com.example.data.model.HighlightVideo
-import com.example.data.model.InstagramSession
-import com.example.data.model.InstagramStoryTrayGroup
 import com.example.data.model.LeagueGroup
+import com.example.data.model.LineupPlayer
 import com.example.data.model.MatchDetailInfo
 import com.example.data.model.MatchEntry
 import com.example.data.model.MatchEvent
+import com.example.data.model.MatchHighlightItem
 import com.example.data.model.MatchSummary
 import com.example.data.model.MergedBroadcastGame
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NotificationSettings
+import com.example.data.model.PlayerMatchContribution
+import com.example.data.model.PlayerProfileData
 import com.example.data.model.ScoreFilter
 import com.example.data.model.SportCategory
 import com.example.data.model.StreamQuality
+import com.example.data.model.TeamInfo
+import com.example.data.model.TeamProfileData
 import com.example.data.model.WatchedMatch
 import com.example.data.network.HttpStatusException
-import com.example.data.network.InstagramAuthRequiredException
-import com.example.data.network.InstagramRepository
 import com.example.data.network.SportsRepository
 import com.example.data.preferences.SettingsStore
 import com.example.notifications.MatchNotificationManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -59,14 +63,16 @@ data class BroadcastUiState(
     val programsStatus: String = "در حال دریافت بازی‌ها…",
     val activeProgramId: String? = null,
     val activeProgramTitle: String = "پخش موردنظرت را انتخاب کن",
-    val activeSourceLabel: String = "آنتن و آپارات اسپرت",
+    val activeSourceLabel: String = "پخش زنده",
     val playerStatus: String = "یک بازی را انتخاب کن تا پخش زنده شروع شود.",
     val qualities: List<StreamQuality> = emptyList(),
     val activeQualityIndex: Int = 0,
     val streamUrl: String? = null,
     val isFullscreen: Boolean = false,
     val watchChooserGame: MergedBroadcastGame? = null,
-    val searchQuery: String = ""
+    val searchQuery: String = "",
+    val highlights: List<MatchHighlightItem> = emptyList(),
+    val isLoadingHighlights: Boolean = false
 )
 
 data class ScoresUiState(
@@ -82,22 +88,14 @@ data class ScoresUiState(
     val statusText: String = "در حال دریافت نتایج…",
     val lastUpdatedTime: String = "",
     val lastUpdatedEpochMs: Long = 0L,
-    val pollIntervalSeconds: Int = 15,
-    val instagramUsernames: List<String> = SettingsStore.DEFAULT_INSTAGRAM_USERNAMES,
-    val instagramSession: InstagramSession = InstagramSession(),
-    val needsInstagramLogin: Boolean = true,
-    val storyGroups: List<InstagramStoryTrayGroup> = emptyList(),
-    val seenStoryItemIds: Set<String> = emptySet(),
-    val isLoadingStories: Boolean = false,
-    val storiesError: String? = null,
-    val activeStoryGroupIndex: Int? = null,
-    val activeStorySlideIndex: Int = 0
+    val pollIntervalSeconds: Int = 15
 )
 
 data class MatchDetailUiState(
     val isOpen: Boolean = false,
     val match: MatchSummary? = null,
     val leagueTitle: String = "",
+    val leagueLogoUrl: String = "",
     val sport: Int = 1,
     val activeTab: DetailTab = DetailTab.TIMELINE,
     val events: List<MatchEvent> = emptyList(),
@@ -113,6 +111,7 @@ data class MatchDetailUiState(
 )
 
 data class NewsUiState(
+    val sliderArticles: List<NewsArticle> = emptyList(),
     val articles: List<NewsArticle> = emptyList(),
     val selectedCategory: NewsCategory = NewsCategory.ALL,
     val searchQuery: String = "",
@@ -126,7 +125,6 @@ data class NewsUiState(
 class SportsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SportsRepository()
-    private val instagramRepository = InstagramRepository()
     private val settingsStore = SettingsStore(application.applicationContext)
 
     private val _currentTab = MutableStateFlow(AppTab.BROADCAST)
@@ -156,15 +154,25 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private val _news = MutableStateFlow(NewsUiState())
     val news: StateFlow<NewsUiState> = _news.asStateFlow()
 
+    private val _favoriteTeams = MutableStateFlow<List<FavoriteTeam>>(emptyList())
+    val favoriteTeams: StateFlow<List<FavoriteTeam>> = _favoriteTeams.asStateFlow()
+
+    private val _selectedTeamProfile = MutableStateFlow<TeamProfileData?>(null)
+    val selectedTeamProfile: StateFlow<TeamProfileData?> = _selectedTeamProfile.asStateFlow()
+
+    private val _selectedPlayerProfile = MutableStateFlow<PlayerProfileData?>(null)
+    val selectedPlayerProfile: StateFlow<PlayerProfileData?> = _selectedPlayerProfile.asStateFlow()
+
     private var pendingDeepLinkMatchId: String? = null
 
     private var programsJob: Job? = null
+    private var enrichJob: Job? = null
+    private var highlightsJob: Job? = null
     private var playbackJob: Job? = null
     private var detailJob: Job? = null
     private var highlightJob: Job? = null
     private var newsJob: Job? = null
     private var articleBodyJob: Job? = null
-    private var storiesJob: Job? = null
     private var pollingJob: Job? = null
 
     init {
@@ -175,27 +183,20 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             _notificationSettings.value = settingsStore.notificationSettingsFlow.first()
             val savedWatched = settingsStore.watchedMatchesFlow.first()
             _watchedMatches.value = savedWatched
-            val savedAccounts = settingsStore.instagramUsernamesFlow.first()
-            val savedIgSession = settingsStore.instagramSessionFlow.first()
-            _scores.update {
-                it.copy(
-                    instagramUsernames = savedAccounts,
-                    instagramSession = savedIgSession,
-                    needsInstagramLogin = !savedIgSession.isAuthenticated
-                )
-            }
+            _favoriteTeams.value = settingsStore.favoriteTeamsFlow.first()
             syncWatchedRemindersAndMonitor(savedWatched, _notificationSettings.value)
+            // Prioritize primary screens first so cold start renders smoothly without CPU/IO contention
             loadPrograms()
             refreshLiveScores()
-            refreshInstagramStories()
+            delay(450L)
+            loadMatchHighlights()
             loadNews()
         }
         startOrRestartScorePolling()
     }
 
     private fun currentPollIntervalMs(): Long {
-        val tickerHasLive = _currentTab.value == AppTab.BROADCAST && _scores.value.liveCount > 0
-        return if (_currentTab.value == AppTab.SCORES || _detail.value.isOpen || tickerHasLive) {
+        return if (_currentTab.value == AppTab.SCORES || _detail.value.isOpen) {
             15_000L
         } else {
             45_000L
@@ -222,11 +223,16 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         _currentTab.value = tab
         if (tab != previous) {
             startOrRestartScorePolling()
-            if (tab == AppTab.SCORES || (tab == AppTab.BROADCAST && _scores.value.liveCount > 0)) {
+            if (tab == AppTab.SCORES) {
                 val ageMs = System.currentTimeMillis() - _scores.value.lastUpdatedEpochMs
                 if (ageMs > 10_000L) {
                     refreshLiveScores(silent = true)
                 }
+            } else if (tab == AppTab.HIGHLIGHTS &&
+                _broadcast.value.highlights.isEmpty() &&
+                !_broadcast.value.isLoadingHighlights
+            ) {
+                loadMatchHighlights()
             }
         }
     }
@@ -369,7 +375,12 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private fun findMatchEntryById(leagues: List<LeagueGroup>, matchId: String): MatchEntry? {
         leagues.forEach { league ->
             league.matches.firstOrNull { it.id == matchId }?.let { m ->
-                return MatchEntry(match = m, leagueTitle = league.title, sport = league.sport)
+                return MatchEntry(
+                    match = m,
+                    leagueTitle = league.title,
+                    sport = league.sport,
+                    leagueLogoUrl = league.logoUrl
+                )
             }
         }
         return null
@@ -482,16 +493,16 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         newsJob = viewModelScope.launch {
             _news.update { it.copy(isLoading = true, errorMessage = null) }
             runCatching {
-                repository.fetchSportsNews()
-            }.onSuccess { articles ->
+                repository.fetchSportsNewsFeed()
+            }.onSuccess { feed ->
                 _news.update {
                     it.copy(
-                        articles = articles,
+                        sliderArticles = feed.sliderArticles,
+                        articles = feed.articles,
                         isLoading = false,
                         errorMessage = null
                     )
                 }
-                enrichMergedGamesVisuals()
             }.onFailure { err ->
                 _news.update {
                     it.copy(
@@ -536,7 +547,15 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     state.articles
                 }
+                val updatedSlider = if (ogImage.isNotBlank() && article.imageUrl.isBlank()) {
+                    state.sliderArticles.map { item ->
+                        if (item.id == article.id && item.imageUrl.isBlank()) item.copy(imageUrl = ogImage) else item
+                    }
+                } else {
+                    state.sliderArticles
+                }
                 state.copy(
+                    sliderArticles = updatedSlider,
                     articles = updatedList,
                     selectedArticle = updatedSelected,
                     articleBody = body,
@@ -565,7 +584,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             _broadcast.update {
                 it.copy(
                     isLoadingPrograms = true,
-                    programsStatus = "در حال دریافت بازی‌های آنتن و آپارات…"
+                    programsStatus = "در حال دریافت برنامهٔ مسابقات…"
                 )
             }
 
@@ -589,16 +608,25 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             }
             val antenRes = antenDeferred.await()
             val aparatRes = aparatDeferred.await()
-            val merged = repository.mergeBroadcastPrograms(
-                antenItems = antenRes.getOrDefault(emptyList()),
-                aparatItems = aparatRes.getOrDefault(emptyList())
-            )
-            val failures = listOf(antenRes, aparatRes).count { it.isFailure }
+            val antenList = antenRes.getOrDefault(emptyList())
+            val aparatList = aparatRes.getOrDefault(emptyList())
+            val merged = withContext(Dispatchers.Default) {
+                repository.mergeBroadcastPrograms(
+                    antenItems = antenList,
+                    aparatItems = aparatList,
+                    nowMs = repository.effectiveNowMs()
+                )
+            }
             val countFa = SportsRepository.toPersianDigits(merged.size)
+            val hasFailure = antenRes.isFailure || aparatRes.isFailure
             val statusMsg = buildString {
-                append("$countFa بازی")
-                if (failures > 0) {
-                    append(" · دریافت ${SportsRepository.toPersianDigits(failures)} منبع ناموفق بود")
+                if (merged.isNotEmpty()) {
+                    append("$countFa مسابقه آمادهٔ پخش")
+                } else {
+                    append("مسابقه‌ای برای پخش پیدا نشد")
+                }
+                if (hasFailure) {
+                    append(" · خطا در دریافت بخشی از برنامه")
                 }
             }
             _broadcast.update {
@@ -610,38 +638,57 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             }
             enrichMergedGamesVisuals()
 
-            // Concurrently prefetch real posters & team crests from program detail endpoints for top featured games
-            val candidates = merged.take(8).filter {
-                it.posterUrl.isBlank() || it.hostLogoUrl.isBlank() || it.guestLogoUrl.isBlank()
-            }
-            if (candidates.isNotEmpty()) {
-                val enrichedByKey = candidates.map { game ->
+            // Concurrently prefetch real posters, kickoff times & team crests from Anten match detail endpoints
+            val antenCandidates = merged
+                .filter { game ->
+                    game.sources.containsKey(BroadcastSource.ANTEN) &&
+                        (game.posterUrl.isBlank() || game.time.isBlank() || game.hostLogoUrl.isBlank() || game.guestLogoUrl.isBlank())
+                }
+                .sortedWith(
+                    compareByDescending<MergedBroadcastGame> { it.posterUrl.isBlank() }
+                        .thenByDescending { it.time.isBlank() }
+                        .thenByDescending { it.isLive }
+                )
+                .take(16)
+            if (antenCandidates.isNotEmpty()) {
+                val enrichedByKey = antenCandidates.map { game ->
                     async {
-                        val primaryProgram = game.sources[BroadcastSource.APARAT]
-                            ?: game.sources[BroadcastSource.ANTEN]
-                            ?: game.sources.values.firstOrNull()
-                        if (primaryProgram == null) {
-                            null
-                        } else {
-                            runCatching {
-                                val detailed = repository.fetchProgramVisualDetails(
-                                    program = primaryProgram,
-                                    customAntenUrl = currentSettings.customAntenUrl,
-                                    antenToken = currentSettings.antenBearerToken
-                                )
-                                game.key to detailed
-                            }.getOrNull()
-                        }
+                        val antenProgram = game.sources[BroadcastSource.ANTEN] ?: return@async null
+                        runCatching {
+                            val detailed = repository.fetchProgramVisualDetails(
+                                program = antenProgram,
+                                customAntenUrl = currentSettings.customAntenUrl,
+                                antenToken = currentSettings.antenBearerToken
+                            )
+                            game.key to detailed
+                        }.getOrNull()
                     }
                 }.awaitAll().filterNotNull().toMap()
 
                 if (enrichedByKey.isNotEmpty()) {
+                    val detailNowMs = repository.effectiveNowMs()
                     _broadcast.update { state ->
                         state.copy(
                             mergedGames = state.mergedGames.map { game ->
                                 val detailed = enrichedByKey[game.key] ?: return@map game
+                                val resolvedTime = SportsRepository.resolveBestDisplayClockTime(game.time, detailed.time)
+                                    .ifBlank { game.time }
+                                val mergedLive = !game.isTomorrow &&
+                                    (game.isLive || detailed.isLive) &&
+                                    !SportsRepository.isTehranKickoffTooFarInFutureToBeLive(
+                                        clockTime = resolvedTime,
+                                        isTomorrow = game.isTomorrow,
+                                        nowMs = detailNowMs
+                                    )
                                 game.copy(
-                                    posterUrl = game.posterUrl.ifBlank { detailed.posterUrl },
+                                    time = resolvedTime,
+                                    isLive = mergedLive,
+                                    isTomorrow = !mergedLive && game.isTomorrow,
+                                    posterUrl = if (detailed.source == BroadcastSource.ANTEN) {
+                                        game.posterUrl.ifBlank { detailed.posterUrl }
+                                    } else {
+                                        game.posterUrl
+                                    },
                                     hostLogoUrl = game.hostLogoUrl.ifBlank { detailed.hostLogoUrl },
                                     guestLogoUrl = game.guestLogoUrl.ifBlank { detailed.guestLogoUrl },
                                     leagueTitle = game.leagueTitle.ifBlank { detailed.leagueTitle }
@@ -657,66 +704,97 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun enrichMergedGamesVisuals() {
         val leagues = _scores.value.leagues
-        val articles = _news.value.articles
         val currentGames = _broadcast.value.mergedGames
-        if (currentGames.isEmpty()) return
+        if (currentGames.isEmpty() || leagues.isEmpty()) return
 
-        fun normalizeFa(value: String): String =
-            value.replace('ي', 'ی').replace('ك', 'ک').replace('\u200C', ' ').trim()
+        enrichJob?.cancel()
+        enrichJob = viewModelScope.launch(Dispatchers.Default) {
+            fun normalizeFa(value: String): String =
+                value.replace('ي', 'ی').replace('ك', 'ک').replace('\u200C', ' ').trim()
 
-        val allMatches = leagues.flatMap { league ->
-            league.matches.map { match -> league.title to match }
-        }
-        val photoArticles = articles.filter { it.imageUrl.isNotBlank() }
-
-        val updated = currentGames.map { game ->
-            val normTitle = normalizeFa(game.title)
-            var hLogo = game.hostLogoUrl
-            var gLogo = game.guestLogoUrl
-            var leagueName = game.leagueTitle
-
-            if (hLogo.isBlank() || gLogo.isBlank() || leagueName.isBlank()) {
-                val matched = allMatches.firstOrNull { (_, m) ->
-                    val h = normalizeFa(m.host.name)
-                    val g = normalizeFa(m.guest.name)
-                    h.length >= 3 && g.length >= 3 && normTitle.contains(h) && normTitle.contains(g)
-                } ?: allMatches.firstOrNull { (_, m) ->
-                    val h = normalizeFa(m.host.name)
-                    val g = normalizeFa(m.guest.name)
-                    (h.length >= 4 && normTitle.contains(h)) || (g.length >= 4 && normTitle.contains(g))
-                }
-                if (matched != null) {
-                    if (leagueName.isBlank()) leagueName = matched.first
-                    if (hLogo.isBlank()) hLogo = matched.second.host.logoUrl
-                    if (gLogo.isBlank()) gLogo = matched.second.guest.logoUrl
+            val allMatches = leagues.flatMap { league ->
+                league.matches.map { match ->
+                    Triple(league.title, match, normalizeFa(match.host.name) to normalizeFa(match.guest.name))
                 }
             }
 
-            var newsPhoto = game.newsPhotoUrl
-            if (game.posterUrl.isBlank() && newsPhoto.isBlank() && photoArticles.isNotEmpty()) {
-                val tokens = normTitle
-                    .split('-', '–', '—', ' ')
-                    .map { it.trim() }
-                    .filter { it.length >= 4 && it !in setOf("مقابل", "برابر", "زنده", "مسابقه", "پخش", "فوتبال") }
-                val matchedArticle = photoArticles.firstOrNull { art ->
-                    val artTitle = normalizeFa(art.title)
-                    tokens.any { token -> artTitle.contains(token) }
+            val nowMs = repository.effectiveNowMs()
+            val updated = currentGames.map { game ->
+                val normTitle = normalizeFa(game.title)
+                var hLogo = game.hostLogoUrl
+                var gLogo = game.guestLogoUrl
+                var leagueName = game.leagueTitle
+                var kickoffTime = game.time
+                var isLive = if (game.isTomorrow) false else game.isLive
+
+                val strictMatch = allMatches.firstOrNull { (_, m, normPair) ->
+                    val (h, g) = normPair
+                    (h.length >= 3 && g.length >= 3 && normTitle.contains(h) && normTitle.contains(g)) ||
+                        SportsRepository.areProgramsSameMatch(game.title, "${m.host.name} - ${m.guest.name}")
                 }
-                if (matchedArticle != null) {
-                    newsPhoto = matchedArticle.imageUrl
+
+                if (strictMatch != null) {
+                    val (matchedLeague, strictScoreMatch, _) = strictMatch
+                    if (leagueName.isBlank()) leagueName = matchedLeague
+                    if (hLogo.isBlank()) hLogo = strictScoreMatch.host.logoUrl
+                    if (gLogo.isBlank()) gLogo = strictScoreMatch.guest.logoUrl
+
+                    // Scoreboard feed represents today's matches; never let today's scoreboard overwrite a tomorrow match's time or live state
+                    if (!game.isTomorrow) {
+                        val refinedTime = SportsRepository.resolveBestDisplayClockTime(
+                            kickoffTime,
+                            strictScoreMatch.time,
+                            strictScoreMatch.startOnUtc
+                        )
+                        if (refinedTime.isNotBlank()) {
+                            kickoffTime = refinedTime
+                        }
+
+                        val isExplicitlyFinishedInScores = !strictScoreMatch.isLive &&
+                            strictScoreMatch.goals != null &&
+                            (strictScoreMatch.statusTitle.contains("پایان") || strictScoreMatch.statusTitle.contains("تمام"))
+                        val isExplicitlyNotStartedInScores = !strictScoreMatch.isLive &&
+                            strictScoreMatch.goals == null &&
+                            SportsRepository.isTehranKickoffTooFarInFutureToBeLive(
+                                clockTime = kickoffTime,
+                                isTomorrow = false,
+                                nowMs = nowMs,
+                                preKickoffGraceMinutes = 5
+                            )
+
+                        if (strictScoreMatch.isLive) {
+                            isLive = true
+                        } else if (isExplicitlyFinishedInScores || isExplicitlyNotStartedInScores) {
+                            isLive = false
+                        }
+                    }
                 }
+
+                if (isLive && SportsRepository.isTehranKickoffTooFarInFutureToBeLive(
+                        clockTime = kickoffTime,
+                        isTomorrow = game.isTomorrow,
+                        nowMs = nowMs
+                    )
+                ) {
+                    isLive = false
+                }
+
+                game.copy(
+                    time = kickoffTime,
+                    isLive = isLive,
+                    isTomorrow = !isLive && game.isTomorrow,
+                    hostLogoUrl = hLogo,
+                    guestLogoUrl = gLogo,
+                    leagueTitle = leagueName,
+                    newsPhotoUrl = ""
+                )
             }
 
-            game.copy(
-                hostLogoUrl = hLogo,
-                guestLogoUrl = gLogo,
-                leagueTitle = leagueName,
-                newsPhotoUrl = newsPhoto
-            )
-        }
-
-        if (updated != currentGames) {
-            _broadcast.update { it.copy(mergedGames = updated) }
+            if (updated != currentGames) {
+                _broadcast.update { state ->
+                    if (state.mergedGames === currentGames) state.copy(mergedGames = updated) else state
+                }
+            }
         }
     }
 
@@ -742,6 +820,58 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissWatchChooser() {
         _broadcast.update { it.copy(watchChooserGame = null) }
+    }
+
+    fun loadMatchHighlights() {
+        highlightsJob?.cancel()
+        highlightsJob = viewModelScope.launch {
+            _broadcast.update { it.copy(isLoadingHighlights = true) }
+            runCatching {
+                repository.fetchMatchHighlights()
+            }.onSuccess { items ->
+                _broadcast.update { state ->
+                    state.copy(
+                        highlights = if (items.isNotEmpty()) items else state.highlights,
+                        isLoadingHighlights = false
+                    )
+                }
+            }.onFailure {
+                _broadcast.update { it.copy(isLoadingHighlights = false) }
+            }
+        }
+    }
+
+    fun playMatchHighlight(item: MatchHighlightItem) {
+        clearMedia()
+        _broadcast.update {
+            it.copy(
+                activeProgramId = "highlight_${item.id}",
+                activeProgramTitle = item.title,
+                activeSourceLabel = "خلاصه بازی",
+                playerStatus = "در حال دریافت ویدیوی خلاصه بازی…"
+            )
+        }
+        playbackJob = viewModelScope.launch {
+            runCatching {
+                repository.fetchVarzesh3HighlightVideo(item.id)
+            }.onSuccess { video ->
+                _broadcast.update {
+                    it.copy(
+                        activeProgramTitle = video.title.ifBlank { item.title },
+                        streamUrl = video.mp4Url,
+                        qualities = emptyList(),
+                        activeQualityIndex = 0,
+                        playerStatus = "خلاصه بازی آمادهٔ پخش است."
+                    )
+                }
+            }.onFailure { err ->
+                _broadcast.update {
+                    it.copy(
+                        playerStatus = "خطا در دریافت ویدیو: ${err.message ?: "نامشخص"}"
+                    )
+                }
+            }
+        }
     }
 
     fun selectProgramFromChooser(game: MergedBroadcastGame, source: BroadcastSource) {
@@ -838,7 +968,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 isFullscreen = false,
                 activeProgramId = null,
                 activeProgramTitle = "پخش موردنظرت را انتخاب کن",
-                activeSourceLabel = "آنتن و آپارات اسپرت",
+                activeSourceLabel = "پخش زنده",
                 playerStatus = "یک بازی را انتخاب کن تا پخش زنده شروع شود."
             )
         }
@@ -868,33 +998,37 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             runCatching {
                 repository.fetchVarzesh3LiveScores()
             }.onSuccess { leagues ->
-                val allEntries = leagues.flatMap { league ->
-                    league.matches.map { match ->
-                        MatchEntry(match = match, leagueTitle = league.title, sport = league.sport)
+                val computed = withContext(Dispatchers.Default) {
+                    val allEntries = leagues.flatMap { league ->
+                        league.matches.map { match ->
+                            MatchEntry(match = match, leagueTitle = league.title, sport = league.sport)
+                        }
                     }
+                    val liveEntries = allEntries.filter { it.match.isLive }
+                    val upcomingEntries = allEntries
+                        .filter { !it.match.isLive && it.match.goals == null }
+                        .sortedBy { it.match.startOnUtc }
+                    val finishedEntries = allEntries.filter { !it.match.isLive && it.match.goals != null }
+                    val featured = (liveEntries + upcomingEntries + finishedEntries).take(7)
+                    Triple(allEntries.size, liveEntries.size, featured)
                 }
-                val liveEntries = allEntries.filter { it.match.isLive }
-                val upcomingEntries = allEntries
-                    .filter { !it.match.isLive && it.match.goals == null }
-                    .sortedBy { it.match.startOnUtc }
-                val finishedEntries = allEntries.filter { !it.match.isLive && it.match.goals != null }
-                val featured = (liveEntries + upcomingEntries + finishedEntries).take(7)
+                val (totalCount, liveCount, featured) = computed
 
                 val nowMs = System.currentTimeMillis()
-                val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(nowMs))
+                val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
                 val autoFilter = if (!_scores.value.filterTouched) {
-                    if (liveEntries.isNotEmpty()) ScoreFilter.LIVE else ScoreFilter.ALL
+                    if (liveCount > 0) ScoreFilter.LIVE else ScoreFilter.ALL
                 } else {
                     _scores.value.filter
                 }
 
-                val shownCount = if (autoFilter == ScoreFilter.LIVE) liveEntries.size else allEntries.size
+                val shownCount = if (autoFilter == ScoreFilter.LIVE) liveCount else totalCount
                 val label = if (autoFilter == ScoreFilter.LIVE) "بازی در جریان" else "بازی در فهرست"
                 _scores.update {
                     it.copy(
                         leagues = leagues,
                         featuredMatches = featured,
-                        liveCount = liveEntries.size,
+                        liveCount = liveCount,
                         filter = autoFilter,
                         isLoading = false,
                         isManualScoreSyncing = false,
@@ -927,253 +1061,6 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun refreshInstagramStories() {
-        val currentState = _scores.value
-        val session = currentState.instagramSession
-        if (currentState.isLoadingStories) return
-
-        if (!session.isAuthenticated) {
-            storiesJob?.cancel()
-            storiesJob = viewModelScope.launch {
-                _scores.update {
-                    it.copy(
-                        isLoadingStories = true,
-                        storiesError = null
-                    )
-                }
-                val previewGroups = runCatching {
-                    instagramRepository.fetchPublicGuestPreview(currentState.instagramUsernames)
-                }.getOrDefault(emptyList())
-
-                _scores.update {
-                    it.copy(
-                        storyGroups = previewGroups,
-                        isLoadingStories = false,
-                        needsInstagramLogin = previewGroups.isEmpty(),
-                        storiesError = null
-                    )
-                }
-            }
-            return
-        }
-
-        storiesJob?.cancel()
-        storiesJob = viewModelScope.launch {
-            _scores.update {
-                it.copy(
-                    isLoadingStories = true,
-                    needsInstagramLogin = false,
-                    storiesError = null
-                )
-            }
-            runCatching {
-                instagramRepository.fetchStoriesWithSession(
-                    session = session,
-                    pinnedUsernames = currentState.instagramUsernames
-                )
-            }.onSuccess { result ->
-                val updatedSession = if (result.resolvedAccountUsername.isNotBlank() &&
-                    result.resolvedAccountUsername != session.username
-                ) {
-                    val next = session.copy(username = result.resolvedAccountUsername)
-                    settingsStore.saveInstagramSession(next)
-                    next
-                } else {
-                    session
-                }
-                _scores.update {
-                    it.copy(
-                        instagramSession = updatedSession,
-                        needsInstagramLogin = false,
-                        storyGroups = result.groups,
-                        isLoadingStories = false,
-                        storiesError = if (result.groups.isEmpty()) {
-                            "استوری فعالی در حساب یا پیج‌های انتخابی نیست."
-                        } else null
-                    )
-                }
-            }.onFailure { err ->
-                if (err is InstagramAuthRequiredException) {
-                    settingsStore.clearInstagramSession()
-                    val previewGroups = runCatching {
-                        instagramRepository.fetchPublicGuestPreview(currentState.instagramUsernames)
-                    }.getOrDefault(emptyList())
-                    _scores.update {
-                        it.copy(
-                            instagramSession = InstagramSession(),
-                            needsInstagramLogin = previewGroups.isEmpty(),
-                            storyGroups = previewGroups,
-                            isLoadingStories = false,
-                            storiesError = if (previewGroups.isEmpty()) err.message else null
-                        )
-                    }
-                } else {
-                    _scores.update {
-                        it.copy(
-                            isLoadingStories = false,
-                            storiesError = "خطا در دریافت از اینستاگرام: ${err.message ?: "اتصال برقرار نشد"}"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun onInstagramSessionCaptured(session: InstagramSession) {
-        if (!session.isAuthenticated) return
-        storiesJob?.cancel()
-        _scores.update {
-            it.copy(
-                instagramSession = session,
-                needsInstagramLogin = false,
-                isLoadingStories = false,
-                storiesError = null
-            )
-        }
-        viewModelScope.launch {
-            settingsStore.saveInstagramSession(session)
-            refreshInstagramStories()
-        }
-        showToast("حساب اینستاگرام متصل شد؛ در حال دریافت استوری‌ها…")
-    }
-
-    fun connectWithManualSessionId(rawInput: String): Boolean {
-        val parsed = InstagramRepository.buildSessionFromManualToken(rawInput)
-        if (parsed == null) {
-            showToast("مقدار Session ID معتبر نیست.")
-            return false
-        }
-        onInstagramSessionCaptured(parsed)
-        return true
-    }
-
-    fun logoutInstagramAccount() {
-        storiesJob?.cancel()
-        runCatching {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-        }
-        _scores.update {
-            it.copy(
-                instagramSession = InstagramSession(),
-                needsInstagramLogin = true,
-                storyGroups = emptyList(),
-                isLoadingStories = false,
-                storiesError = null
-            )
-        }
-        viewModelScope.launch {
-            settingsStore.clearInstagramSession()
-            refreshInstagramStories()
-        }
-        showToast("خروج از حساب اینستاگرام انجام شد.")
-    }
-
-    fun addInstagramUsername(raw: String) {
-        val normalized = InstagramRepository.normalizeUsername(raw)
-        if (normalized.length < 2) {
-            showToast("نام کاربری معتبر اینستاگرام را وارد کن.")
-            return
-        }
-        val current = _scores.value.instagramUsernames
-        if (normalized in current) {
-            showToast("پیج @$normalized قبلاً اضافه شده است.")
-            return
-        }
-        val updated = listOf(normalized) + current
-        _scores.update { it.copy(instagramUsernames = updated) }
-        viewModelScope.launch {
-            settingsStore.saveInstagramUsernames(updated)
-        }
-        storiesJob?.cancel()
-        _scores.update { it.copy(isLoadingStories = false) }
-        refreshInstagramStories()
-        showToast("پیج @$normalized به پیج‌های استوری اضافه شد.")
-    }
-
-    fun removeInstagramUsername(username: String) {
-        val current = _scores.value.instagramUsernames
-        val updated = current.filterNot { it.equals(username, ignoreCase = true) }
-        _scores.update { state ->
-            state.copy(
-                instagramUsernames = updated,
-                storyGroups = state.storyGroups.filterNot { it.username.equals(username, ignoreCase = true) }
-            )
-        }
-        viewModelScope.launch {
-            settingsStore.saveInstagramUsernames(updated)
-        }
-        showToast("پیج @$username حذف شد.")
-    }
-
-    fun openStoryGroup(groupIndex: Int) {
-        val groups = _scores.value.storyGroups
-        val group = groups.getOrNull(groupIndex) ?: return
-        val firstId = group.items.firstOrNull()?.id
-        _scores.update { state ->
-            state.copy(
-                activeStoryGroupIndex = groupIndex,
-                activeStorySlideIndex = 0,
-                seenStoryItemIds = if (firstId != null) state.seenStoryItemIds + firstId else state.seenStoryItemIds
-            )
-        }
-    }
-
-    fun nextStorySlide() {
-        _scores.update { state ->
-            val gIdx = state.activeStoryGroupIndex ?: return@update state
-            val currentGroup = state.storyGroups.getOrNull(gIdx)
-                ?: return@update state.copy(activeStoryGroupIndex = null, activeStorySlideIndex = 0)
-            val nextSlide = state.activeStorySlideIndex + 1
-            if (nextSlide < currentGroup.items.size) {
-                val id = currentGroup.items[nextSlide].id
-                state.copy(
-                    activeStorySlideIndex = nextSlide,
-                    seenStoryItemIds = state.seenStoryItemIds + id
-                )
-            } else {
-                val nextGroup = gIdx + 1
-                val targetGroup = state.storyGroups.getOrNull(nextGroup)
-                if (targetGroup != null && targetGroup.items.isNotEmpty()) {
-                    state.copy(
-                        activeStoryGroupIndex = nextGroup,
-                        activeStorySlideIndex = 0,
-                        seenStoryItemIds = state.seenStoryItemIds + targetGroup.items.first().id
-                    )
-                } else {
-                    state.copy(activeStoryGroupIndex = null, activeStorySlideIndex = 0)
-                }
-            }
-        }
-    }
-
-    fun prevStorySlide() {
-        _scores.update { state ->
-            val gIdx = state.activeStoryGroupIndex ?: return@update state
-            val prevSlide = state.activeStorySlideIndex - 1
-            if (prevSlide >= 0) {
-                state.copy(activeStorySlideIndex = prevSlide)
-            } else {
-                val prevGroupIdx = gIdx - 1
-                val prevGroup = state.storyGroups.getOrNull(prevGroupIdx)
-                if (prevGroup != null && prevGroup.items.isNotEmpty()) {
-                    val lastSlide = prevGroup.items.lastIndex
-                    state.copy(
-                        activeStoryGroupIndex = prevGroupIdx,
-                        activeStorySlideIndex = lastSlide,
-                        seenStoryItemIds = state.seenStoryItemIds + prevGroup.items[lastSlide].id
-                    )
-                } else {
-                    state.copy(activeStorySlideIndex = 0)
-                }
-            }
-        }
-    }
-
-    fun closeStoryViewer() {
-        _scores.update { it.copy(activeStoryGroupIndex = null, activeStorySlideIndex = 0) }
-    }
-
     fun openMatchDetail(match: MatchSummary, leagueTitle: String, sport: Int) {
         if (match.id.isBlank() || !match.id.all(Char::isDigit)) {
             showToast("شناسهٔ این مسابقه برای نمایش جزئیات موجود نیست.")
@@ -1182,10 +1069,16 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         detailJob?.cancel()
         highlightJob?.cancel()
 
+        val resolvedLeagueLogo = _scores.value.leagues
+            .firstOrNull { it.title == leagueTitle && it.sport == sport }?.logoUrl
+            ?.ifBlank { null }
+            ?: _scores.value.leagues.firstOrNull { it.title == leagueTitle }?.logoUrl.orEmpty()
+
         _detail.value = MatchDetailUiState(
             isOpen = true,
             match = match,
             leagueTitle = leagueTitle,
+            leagueLogoUrl = resolvedLeagueLogo,
             sport = sport,
             activeTab = DetailTab.TIMELINE,
             isLoadingEvents = sport == 1,
@@ -1303,7 +1196,12 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         if (!currentDetail.isOpen || activeMatch == null) return
 
         val updatedEntry = findMatchEntryById(leagues, activeMatch.id) ?: return
-        _detail.update { it.copy(match = updatedEntry.match) }
+        _detail.update {
+            it.copy(
+                match = updatedEntry.match,
+                leagueLogoUrl = updatedEntry.leagueLogoUrl.ifBlank { it.leagueLogoUrl }
+            )
+        }
 
         if (updatedEntry.sport == 1 && updatedEntry.match.isLive) {
             viewModelScope.launch {
@@ -1327,5 +1225,132 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         highlightJob?.cancel()
         _detail.value = MatchDetailUiState(isOpen = false)
         startOrRestartScorePolling()
+    }
+
+    fun toggleFavoriteTeam(team: TeamInfo, leagueTitle: String, sport: Int) {
+        val cleanName = team.name.trim()
+        if (cleanName.isBlank()) return
+        val current = _favoriteTeams.value
+        val exists = current.any { it.name.equals(cleanName, ignoreCase = true) }
+        val updated = if (exists) {
+            current.filterNot { it.name.equals(cleanName, ignoreCase = true) }
+        } else {
+            current + FavoriteTeam(
+                name = cleanName,
+                logoUrl = team.logoUrl,
+                leagueTitle = leagueTitle,
+                sport = sport
+            )
+        }
+        _favoriteTeams.value = updated
+        viewModelScope.launch { settingsStore.saveFavoriteTeams(updated) }
+        showToast(if (exists) "$cleanName از علاقه‌مندی‌ها حذف شد." else "$cleanName به تیم‌های محبوب اضافه شد.")
+    }
+
+    fun openTeamProfile(team: TeamInfo, leagueTitle: String = "", sport: Int = 1) {
+        val cleanName = team.name.trim()
+        if (cleanName.isBlank()) return
+
+        val teamMatches = _scores.value.leagues.flatMap { league ->
+            league.matches.filter { m ->
+                m.host.name.equals(cleanName, ignoreCase = true) ||
+                    m.guest.name.equals(cleanName, ignoreCase = true)
+            }.map { m ->
+                MatchEntry(match = m, leagueTitle = league.title, sport = league.sport)
+            }
+        }
+        val resolvedLeague = leagueTitle.ifBlank { teamMatches.firstOrNull()?.leagueTitle.orEmpty() }
+        val resolvedLogo = team.logoUrl.ifBlank {
+            teamMatches.firstOrNull()?.let { entry ->
+                if (entry.match.host.name.equals(cleanName, ignoreCase = true)) entry.match.host.logoUrl
+                else entry.match.guest.logoUrl
+            }.orEmpty()
+        }
+        val broadcastMatches = _broadcast.value.mergedGames.filter { game ->
+            game.title.contains(cleanName, ignoreCase = true)
+        }
+        val detailState = _detail.value
+        val matchingLineup = when {
+            detailState.match?.host?.name.equals(cleanName, ignoreCase = true) -> detailState.detailInfo?.hostLineup
+            detailState.match?.guest?.name.equals(cleanName, ignoreCase = true) -> detailState.detailInfo?.guestLineup
+            else -> null
+        }
+        val relatedNews = _news.value.articles.filter { article ->
+            article.title.contains(cleanName, ignoreCase = true) ||
+                article.summary.contains(cleanName, ignoreCase = true)
+        }.take(6)
+
+        _selectedTeamProfile.value = TeamProfileData(
+            teamName = cleanName,
+            logoUrl = resolvedLogo,
+            leagueTitle = resolvedLeague,
+            sport = teamMatches.firstOrNull()?.sport ?: sport,
+            matches = teamMatches,
+            broadcastGames = broadcastMatches,
+            squadPlayers = matchingLineup?.let { it.starters + it.bench }.orEmpty(),
+            formation = matchingLineup?.formation.orEmpty(),
+            coach = matchingLineup?.coach.orEmpty(),
+            relatedNews = relatedNews
+        )
+    }
+
+    fun closeTeamProfile() {
+        _selectedTeamProfile.value = null
+    }
+
+    fun openPlayerProfile(player: LineupPlayer, teamName: String, teamLogoUrl: String) {
+        val detailState = _detail.value
+        val playerName = player.name.trim()
+        val matchLabel = detailState.match?.let { "${it.host.name} - ${it.guest.name}" }.orEmpty()
+        val matchingEvents = detailState.events.filter { ev ->
+            playerName.isNotBlank() && (
+                ev.strikerName.contains(playerName, ignoreCase = true) ||
+                    ev.assisterName.contains(playerName, ignoreCase = true) ||
+                    ev.description.contains(playerName, ignoreCase = true)
+                )
+        }
+        var goals = 0
+        var assists = 0
+        var cards = 0
+        val contributions = matchingEvents.map { ev ->
+            if (ev.eventType == 1 && ev.strikerName.contains(playerName, ignoreCase = true)) goals += 1
+            if (ev.assisterName.contains(playerName, ignoreCase = true)) assists += 1
+            if (ev.description.contains("کارت")) cards += 1
+            PlayerMatchContribution(
+                minute = ev.time,
+                title = ev.titleLabel,
+                detail = ev.description,
+                eventType = ev.eventType
+            )
+        }
+
+        _selectedPlayerProfile.value = PlayerProfileData(
+            player = player,
+            teamName = teamName,
+            teamLogoUrl = teamLogoUrl,
+            leagueTitle = detailState.leagueTitle,
+            matchLabel = matchLabel,
+            contributions = contributions,
+            goalsCount = goals,
+            assistsCount = assists,
+            cardsCount = cards
+        )
+    }
+
+    fun openPlayerProfileByName(playerName: String, teamName: String, teamLogoUrl: String) {
+        val cleanName = playerName.trim()
+        if (cleanName.isBlank()) return
+        val detailInfo = _detail.value.detailInfo
+        val allPlayers = buildList {
+            detailInfo?.hostLineup?.let { addAll(it.starters); addAll(it.bench) }
+            detailInfo?.guestLineup?.let { addAll(it.starters); addAll(it.bench) }
+        }
+        val matched = allPlayers.firstOrNull { it.name.contains(cleanName, ignoreCase = true) }
+            ?: LineupPlayer(name = cleanName)
+        openPlayerProfile(matched, teamName, teamLogoUrl)
+    }
+
+    fun closePlayerProfile() {
+        _selectedPlayerProfile.value = null
     }
 }
