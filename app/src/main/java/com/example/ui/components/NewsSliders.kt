@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Newspaper
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -162,8 +161,6 @@ private fun ClassicNewsHeroSlideCard(
     article: NewsArticle,
     onClick: () -> Unit
 ) {
-    val publishedTime = article.cleanPublishedTime()
-
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -193,81 +190,31 @@ private fun ClassicNewsHeroSlideCard(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to Color.Black.copy(alpha = 0.26f),
-                                0.34f to Color.Transparent,
-                                0.64f to MidnightBg.copy(alpha = 0.80f),
-                                1f to MidnightBg.copy(alpha = 0.98f)
+                                0f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                0.72f to MidnightBg.copy(alpha = 0.78f),
+                                1f to MidnightBg.copy(alpha = 0.97f)
                             )
                         )
                     )
             )
 
-            if (publishedTime.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(99.dp),
-                    color = MidnightBg.copy(alpha = 0.76f),
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Schedule,
-                            contentDescription = null,
-                            tint = ElectricLime,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = publishedTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.94f)
-                        )
-                    }
-                }
-            }
-
-            Column(
+            Text(
+                text = article.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp,
+                    lineHeight = 27.sp
+                ),
+                fontWeight = FontWeight.Black,
+                color = Color.White,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(28.dp)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(ElectricLime)
-                )
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 26.sp
-                    ),
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                if (article.summary.isNotBlank()) {
-                    Text(
-                        text = article.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFD8E1EC),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                    .testTag("news_hero_title_${article.id}")
+            )
         }
     }
 }

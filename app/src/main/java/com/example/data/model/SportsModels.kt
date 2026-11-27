@@ -185,6 +185,25 @@ data class MatchDetailInfo(
     val guestLineup: LineupSide? = null
 )
 
+data class BroadcastMatchTelemetry(
+    val match: MatchSummary? = null,
+    val leagueTitle: String = "",
+    val leagueLogoUrl: String = "",
+    val sport: Int = 1,
+    val events: List<MatchEvent> = emptyList(),
+    val detailInfo: MatchDetailInfo? = null,
+    val isLoadingDetails: Boolean = false
+)
+
+data class BroadcastPlayerCardData(
+    val playerName: String,
+    val shirtNumber: String = "",
+    val positionLabel: String = "",
+    val teamName: String = "",
+    val teamLogoUrl: String = "",
+    val portraitUrl: String = ""
+)
+
 data class HighlightVideo(
     val id: String,
     val title: String,
@@ -219,6 +238,12 @@ enum class AppTab(val route: String, val labelFa: String) {
 data class FavoriteTeam(
     val name: String,
     val logoUrl: String = "",
+    val leagueTitle: String = "",
+    val sport: Int = 1
+)
+
+data class TeamSearchResult(
+    val team: TeamInfo,
     val leagueTitle: String = "",
     val sport: Int = 1
 )

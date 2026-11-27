@@ -1,10 +1,15 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.model.AppTab
 import com.example.data.model.BroadcastFilter
+import com.example.data.model.BroadcastMatchTelemetry
 import com.example.data.model.BroadcastProgram
 import com.example.data.model.BroadcastSource
 import com.example.data.model.ConnectionSettings
@@ -28,11 +33,14 @@ import com.example.data.model.SportCategory
 import com.example.data.model.StreamQuality
 import com.example.data.model.TeamInfo
 import com.example.data.model.TeamProfileData
+import com.example.data.model.TeamSearchResult
 import com.example.data.model.WatchedMatch
+import com.example.data.model.WorldTeamDirectory
 import com.example.data.network.HttpStatusException
 import com.example.data.network.SportsRepository
 import com.example.data.preferences.SettingsStore
 import com.example.notifications.MatchNotificationManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -46,6 +54,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -122,6 +131,32 @@ data class NewsUiState(
     val isLoadingArticleBody: Boolean = false
 )
 
+data class TeamSearchUiState(
+    val query: String = "",
+    val results: List<TeamSearchResult> = emptyList(),
+    val isSearching: Boolean = false
+)
+
+enum class StartupPhase {
+    INITIALIZING,
+    READY,
+    ERROR
+}
+
+data class AppStartupState(
+    val phase: StartupPhase = StartupPhase.INITIALIZING,
+    val splashVisible: Boolean = true,
+    val completedSteps: Int = 0,
+    val totalSteps: Int = 3,
+    val statusMessage: String = "در حال آماده‌سازی تنظیمات…",
+    val errorTitle: String? = null,
+    val errorMessage: String? = null,
+    val isOfflineError: Boolean = false
+) {
+    val progress: Float
+        get() = if (totalSteps <= 0) 0f else (completedSteps.toFloat() / totalSteps.toFloat()).coerceIn(0f, 1f)
+}
+
 class SportsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SportsRepository()
@@ -135,6 +170,9 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _broadcast = MutableStateFlow(BroadcastUiState())
     val broadcast: StateFlow<BroadcastUiState> = _broadcast.asStateFlow()
+
+    private val _broadcastTelemetry = MutableStateFlow(BroadcastMatchTelemetry())
+    val broadcastTelemetry: StateFlow<BroadcastMatchTelemetry> = _broadcastTelemetry.asStateFlow()
 
     private val _scores = MutableStateFlow(ScoresUiState())
     val scores: StateFlow<ScoresUiState> = _scores.asStateFlow()
@@ -157,42 +195,146 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private val _favoriteTeams = MutableStateFlow<List<FavoriteTeam>>(emptyList())
     val favoriteTeams: StateFlow<List<FavoriteTeam>> = _favoriteTeams.asStateFlow()
 
+    private val _teamSearch = MutableStateFlow(TeamSearchUiState())
+    val teamSearch: StateFlow<TeamSearchUiState> = _teamSearch.asStateFlow()
+
     private val _selectedTeamProfile = MutableStateFlow<TeamProfileData?>(null)
     val selectedTeamProfile: StateFlow<TeamProfileData?> = _selectedTeamProfile.asStateFlow()
 
     private val _selectedPlayerProfile = MutableStateFlow<PlayerProfileData?>(null)
     val selectedPlayerProfile: StateFlow<PlayerProfileData?> = _selectedPlayerProfile.asStateFlow()
 
-    private var pendingDeepLinkMatchId: String? = null
+    private val _startupState = MutableStateFlow(AppStartupState())
+    val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()
 
+    private var pendingDeepLinkMatchId: String? = null
+    private var hasLoadedLocalConfig = false
+    private var hasStartedSecondaryTasks = false
+
+    private var startupJob: Job? = null
     private var programsJob: Job? = null
+    private var prefetchVisualsJob: Job? = null
     private var enrichJob: Job? = null
     private var highlightsJob: Job? = null
     private var playbackJob: Job? = null
+    private var broadcastTelemetryJob: Job? = null
+    private var broadcastTelemetryRefreshJob: Job? = null
     private var detailJob: Job? = null
     private var highlightJob: Job? = null
     private var newsJob: Job? = null
     private var articleBodyJob: Job? = null
     private var pollingJob: Job? = null
+    private var teamSearchJob: Job? = null
 
     init {
-        MatchNotificationManager.ensureChannels(application.applicationContext)
-        viewModelScope.launch {
-            val saved = settingsStore.settingsFlow.first()
-            _settings.value = saved
-            _notificationSettings.value = settingsStore.notificationSettingsFlow.first()
-            val savedWatched = settingsStore.watchedMatchesFlow.first()
-            _watchedMatches.value = savedWatched
-            _favoriteTeams.value = settingsStore.favoriteTeamsFlow.first()
-            syncWatchedRemindersAndMonitor(savedWatched, _notificationSettings.value)
-            // Prioritize primary screens first so cold start renders smoothly without CPU/IO contention
-            loadPrograms()
-            refreshLiveScores()
-            delay(450L)
-            loadMatchHighlights()
-            loadNews()
+        runStartupInitialization()
+    }
+
+    private fun isNetworkAvailable(): Boolean {
+        val appContext = getApplication<Application>().applicationContext
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        return runCatching {
+            val activeNetwork = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(activeNetwork) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))
+        }.getOrDefault(true)
+    }
+
+    private fun runStartupInitialization() {
+        startupJob?.cancel()
+        val app = getApplication<Application>()
+        _startupState.update {
+            it.copy(
+                phase = StartupPhase.READY,
+                completedSteps = it.totalSteps,
+                errorTitle = null,
+                errorMessage = null,
+                isOfflineError = false
+            )
         }
-        startOrRestartScorePolling()
+
+        // Start fetching Live Broadcast programs & live scores immediately without waiting for DataStore
+        loadPrograms()
+        refreshLiveScores()
+
+        startupJob = viewModelScope.launch {
+            if (!hasLoadedLocalConfig) {
+                val defaultSettings = _settings.value
+                val (saved, notif, savedWatched, savedFavs) = withContext(Dispatchers.IO) {
+                    MatchNotificationManager.ensureChannels(app.applicationContext)
+                    val s = async { runCatching { settingsStore.settingsFlow.first() }.getOrDefault(ConnectionSettings()) }
+                    val n = async { runCatching { settingsStore.notificationSettingsFlow.first() }.getOrDefault(NotificationSettings()) }
+                    val w = async { runCatching { settingsStore.watchedMatchesFlow.first() }.getOrDefault(emptyMap()) }
+                    val f = async { runCatching { settingsStore.favoriteTeamsFlow.first() }.getOrDefault(emptyList()) }
+                    Quadruple(s.await(), n.await(), w.await(), f.await())
+                }
+                _settings.value = saved
+                _notificationSettings.value = notif
+                _watchedMatches.value = savedWatched
+                _favoriteTeams.value = savedFavs
+                syncWatchedRemindersAndMonitor(savedWatched, notif)
+                hasLoadedLocalConfig = true
+
+                // Only reload broadcast programs if user had a custom endpoint or token saved
+                val customChanged = saved.customAntenUrl.trim() != defaultSettings.customAntenUrl.trim() ||
+                    saved.antenBearerToken.trim() != defaultSettings.antenBearerToken.trim()
+                if (customChanged) {
+                    loadPrograms()
+                }
+            }
+
+            // Let Live Broadcast finish first (bounded wait) so secondary tabs don't compete for sockets
+            withTimeoutOrNull(3_500L) {
+                programsJob?.join()
+            }
+
+            if (!hasStartedSecondaryTasks) {
+                hasStartedSecondaryTasks = true
+                startOrRestartScorePolling()
+                loadMatchHighlights()
+                loadNews()
+            }
+        }
+    }
+
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D
+    )
+
+    fun retryStartupInitialization() {
+        runStartupInitialization()
+    }
+
+    fun continueOfflineFromStartup() {
+        startupJob?.cancel()
+        _startupState.update {
+            it.copy(
+                phase = StartupPhase.READY,
+                splashVisible = false,
+                completedSteps = it.totalSteps,
+                errorTitle = null,
+                errorMessage = null,
+                isOfflineError = false
+            )
+        }
+        if (!hasStartedSecondaryTasks) {
+            hasStartedSecondaryTasks = true
+            startOrRestartScorePolling()
+        }
+    }
+
+    fun markSplashTransitionCompleted() {
+        _startupState.update { state ->
+            if (state.splashVisible) state.copy(splashVisible = false) else state
+        }
     }
 
     private fun currentPollIntervalMs(): Long {
@@ -579,37 +721,51 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     fun loadPrograms() {
         programsJob?.cancel()
         val currentSettings = _settings.value
-
         programsJob = viewModelScope.launch {
-            _broadcast.update {
-                it.copy(
-                    isLoadingPrograms = true,
-                    programsStatus = "در حال دریافت برنامهٔ مسابقات…"
-                )
+            executeEssentialProgramsLoad()
+            val merged = _broadcast.value.mergedGames
+            if (merged.isNotEmpty()) {
+                launchAntenVisualPrefetch(merged, currentSettings)
+            }
+        }
+    }
+
+    private suspend fun executeEssentialProgramsLoad(): Boolean {
+        val currentSettings = _settings.value
+        _broadcast.update {
+            it.copy(
+                isLoadingPrograms = true,
+                programsStatus = "در حال دریافت برنامهٔ مسابقات…"
+            )
+        }
+
+        try {
+            val (antenRes, aparatRes) = kotlinx.coroutines.coroutineScope {
+                val antenDeferred = async {
+                    runCatching {
+                        repository.fetchProgramsForSource(
+                            source = BroadcastSource.ANTEN,
+                            customAntenUrl = currentSettings.customAntenUrl,
+                            antenToken = currentSettings.antenBearerToken
+                        )
+                    }
+                }
+                val aparatDeferred = async {
+                    runCatching {
+                        repository.fetchProgramsForSource(
+                            source = BroadcastSource.APARAT,
+                            customAntenUrl = currentSettings.customAntenUrl,
+                            antenToken = currentSettings.antenBearerToken
+                        )
+                    }
+                }
+                antenDeferred.await() to aparatDeferred.await()
             }
 
-            val antenDeferred = async {
-                runCatching {
-                    repository.fetchProgramsForSource(
-                        source = BroadcastSource.ANTEN,
-                        customAntenUrl = currentSettings.customAntenUrl,
-                        antenToken = currentSettings.antenBearerToken
-                    )
-                }
-            }
-            val aparatDeferred = async {
-                runCatching {
-                    repository.fetchProgramsForSource(
-                        source = BroadcastSource.APARAT,
-                        customAntenUrl = currentSettings.customAntenUrl,
-                        antenToken = currentSettings.antenBearerToken
-                    )
-                }
-            }
-            val antenRes = antenDeferred.await()
-            val aparatRes = aparatDeferred.await()
             val antenList = antenRes.getOrDefault(emptyList())
             val aparatList = aparatRes.getOrDefault(emptyList())
+            val hasFailure = antenRes.isFailure || aparatRes.isFailure
+
             val merged = withContext(Dispatchers.Default) {
                 repository.mergeBroadcastPrograms(
                     antenItems = antenList,
@@ -618,7 +774,6 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             val countFa = SportsRepository.toPersianDigits(merged.size)
-            val hasFailure = antenRes.isFailure || aparatRes.isFailure
             val statusMsg = buildString {
                 if (merged.isNotEmpty()) {
                     append("$countFa مسابقه آمادهٔ پخش")
@@ -637,67 +792,79 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             enrichMergedGamesVisuals()
+            return merged.isNotEmpty() || antenRes.isSuccess || aparatRes.isSuccess
+        } finally {
+            _broadcast.update { state ->
+                if (state.isLoadingPrograms) state.copy(isLoadingPrograms = false) else state
+            }
+        }
+    }
 
-            // Concurrently prefetch real posters, kickoff times & team crests from Anten match detail endpoints
-            val antenCandidates = merged
-                .filter { game ->
-                    game.sources.containsKey(BroadcastSource.ANTEN) &&
-                        (game.posterUrl.isBlank() || game.time.isBlank() || game.hostLogoUrl.isBlank() || game.guestLogoUrl.isBlank())
-                }
-                .sortedWith(
-                    compareByDescending<MergedBroadcastGame> { it.posterUrl.isBlank() }
-                        .thenByDescending { it.time.isBlank() }
-                        .thenByDescending { it.isLive }
-                )
-                .take(16)
-            if (antenCandidates.isNotEmpty()) {
-                val enrichedByKey = antenCandidates.map { game ->
-                    async {
-                        val antenProgram = game.sources[BroadcastSource.ANTEN] ?: return@async null
-                        runCatching {
-                            val detailed = repository.fetchProgramVisualDetails(
-                                program = antenProgram,
-                                customAntenUrl = currentSettings.customAntenUrl,
-                                antenToken = currentSettings.antenBearerToken
-                            )
-                            game.key to detailed
-                        }.getOrNull()
-                    }
-                }.awaitAll().filterNotNull().toMap()
+    private fun launchAntenVisualPrefetch(
+        merged: List<MergedBroadcastGame>,
+        currentSettings: ConnectionSettings
+    ) {
+        val antenCandidates = merged
+            .filter { game ->
+                game.sources.containsKey(BroadcastSource.ANTEN) &&
+                    (game.posterUrl.isBlank() || game.time.isBlank() || game.hostLogoUrl.isBlank() || game.guestLogoUrl.isBlank())
+            }
+            .sortedWith(
+                compareByDescending<MergedBroadcastGame> { it.posterUrl.isBlank() }
+                    .thenByDescending { it.time.isBlank() }
+                    .thenByDescending { it.isLive }
+            )
+            .take(16)
+        if (antenCandidates.isEmpty()) return
 
-                if (enrichedByKey.isNotEmpty()) {
-                    val detailNowMs = repository.effectiveNowMs()
-                    _broadcast.update { state ->
-                        state.copy(
-                            mergedGames = state.mergedGames.map { game ->
-                                val detailed = enrichedByKey[game.key] ?: return@map game
-                                val resolvedTime = SportsRepository.resolveBestDisplayClockTime(game.time, detailed.time)
-                                    .ifBlank { game.time }
-                                val mergedLive = !game.isTomorrow &&
-                                    (game.isLive || detailed.isLive) &&
-                                    !SportsRepository.isTehranKickoffTooFarInFutureToBeLive(
-                                        clockTime = resolvedTime,
-                                        isTomorrow = game.isTomorrow,
-                                        nowMs = detailNowMs
-                                    )
-                                game.copy(
-                                    time = resolvedTime,
-                                    isLive = mergedLive,
-                                    isTomorrow = !mergedLive && game.isTomorrow,
-                                    posterUrl = if (detailed.source == BroadcastSource.ANTEN) {
-                                        game.posterUrl.ifBlank { detailed.posterUrl }
-                                    } else {
-                                        game.posterUrl
-                                    },
-                                    hostLogoUrl = game.hostLogoUrl.ifBlank { detailed.hostLogoUrl },
-                                    guestLogoUrl = game.guestLogoUrl.ifBlank { detailed.guestLogoUrl },
-                                    leagueTitle = game.leagueTitle.ifBlank { detailed.leagueTitle }
-                                )
-                            }
+        prefetchVisualsJob?.cancel()
+        prefetchVisualsJob = viewModelScope.launch {
+            val enrichedByKey = antenCandidates.map { game ->
+                async {
+                    val antenProgram = game.sources[BroadcastSource.ANTEN] ?: return@async null
+                    runCatching {
+                        val detailed = repository.fetchProgramVisualDetails(
+                            program = antenProgram,
+                            customAntenUrl = currentSettings.customAntenUrl,
+                            antenToken = currentSettings.antenBearerToken
                         )
-                    }
-                    enrichMergedGamesVisuals()
+                        game.key to detailed
+                    }.getOrNull()
                 }
+            }.awaitAll().filterNotNull().toMap()
+
+            if (enrichedByKey.isNotEmpty()) {
+                val detailNowMs = repository.effectiveNowMs()
+                _broadcast.update { state ->
+                    state.copy(
+                        mergedGames = state.mergedGames.map { game ->
+                            val detailed = enrichedByKey[game.key] ?: return@map game
+                            val resolvedTime = SportsRepository.resolveBestDisplayClockTime(game.time, detailed.time)
+                                .ifBlank { game.time }
+                            val mergedLive = !game.isTomorrow &&
+                                (game.isLive || detailed.isLive) &&
+                                !SportsRepository.isTehranKickoffTooFarInFutureToBeLive(
+                                    clockTime = resolvedTime,
+                                    isTomorrow = game.isTomorrow,
+                                    nowMs = detailNowMs
+                                )
+                            game.copy(
+                                time = resolvedTime,
+                                isLive = mergedLive,
+                                isTomorrow = !mergedLive && game.isTomorrow,
+                                posterUrl = if (detailed.source == BroadcastSource.ANTEN) {
+                                    game.posterUrl.ifBlank { detailed.posterUrl }
+                                } else {
+                                    game.posterUrl
+                                },
+                                hostLogoUrl = game.hostLogoUrl.ifBlank { detailed.hostLogoUrl },
+                                guestLogoUrl = game.guestLogoUrl.ifBlank { detailed.guestLogoUrl },
+                                leagueTitle = game.leagueTitle.ifBlank { detailed.leagueTitle }
+                            )
+                        }
+                    )
+                }
+                enrichMergedGamesVisuals()
             }
         }
     }
@@ -894,6 +1061,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 playerStatus = "در حال بررسی دسترسی پخش…"
             )
         }
+        resolveAndLoadBroadcastTelemetry(displayTitle = displayTitle, leagues = _scores.value.leagues)
 
         val currentSettings = _settings.value
         playbackJob = viewModelScope.launch {
@@ -960,6 +1128,9 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearMedia() {
         playbackJob?.cancel()
+        broadcastTelemetryJob?.cancel()
+        broadcastTelemetryRefreshJob?.cancel()
+        _broadcastTelemetry.value = BroadcastMatchTelemetry()
         _broadcast.update {
             it.copy(
                 streamUrl = null,
@@ -971,6 +1142,192 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 activeSourceLabel = "پخش زنده",
                 playerStatus = "یک بازی را انتخاب کن تا پخش زنده شروع شود."
             )
+        }
+    }
+
+    private fun findMatchEntryForBroadcastTitle(
+        displayTitle: String,
+        leagues: List<LeagueGroup>
+    ): MatchEntry? {
+        if (displayTitle.isBlank() || leagues.isEmpty()) return null
+        fun norm(value: String): String =
+            value.replace('ي', 'ی').replace('ك', 'ک').replace('\u200C', ' ').trim()
+        val normTitle = norm(displayTitle)
+        for (league in leagues) {
+            for (match in league.matches) {
+                val h = norm(match.host.name)
+                val g = norm(match.guest.name)
+                if ((h.length >= 3 && g.length >= 3 && normTitle.contains(h) && normTitle.contains(g)) ||
+                    SportsRepository.areProgramsSameMatch(displayTitle, "${match.host.name} - ${match.guest.name}")
+                ) {
+                    return MatchEntry(
+                        match = match,
+                        leagueTitle = league.title,
+                        sport = league.sport,
+                        leagueLogoUrl = league.logoUrl
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveAndLoadBroadcastTelemetry(
+        displayTitle: String,
+        leagues: List<LeagueGroup>
+    ) {
+        broadcastTelemetryJob?.cancel()
+        broadcastTelemetryRefreshJob?.cancel()
+        val matched = findMatchEntryForBroadcastTitle(displayTitle, leagues)
+        if (matched == null) {
+            _broadcastTelemetry.value = BroadcastMatchTelemetry()
+            return
+        }
+        val canFetchDetails = matched.sport == 1 &&
+            matched.match.id.isNotBlank() &&
+            matched.match.id.all(Char::isDigit)
+        _broadcastTelemetry.value = BroadcastMatchTelemetry(
+            match = matched.match,
+            leagueTitle = matched.leagueTitle,
+            leagueLogoUrl = matched.leagueLogoUrl,
+            sport = matched.sport,
+            isLoadingDetails = canFetchDetails
+        )
+        if (!canFetchDetails) return
+
+        val matchId = matched.match.id
+        broadcastTelemetryJob = viewModelScope.launch {
+            val eventsDeferred = async { runCatching { repository.fetchVarzesh3Events(matchId) }.getOrNull() }
+            val detailsDeferred = async { runCatching { repository.fetchVarzesh3MatchDetails(matchId) }.getOrNull() }
+            val events = eventsDeferred.await()
+            val detailInfo = detailsDeferred.await()
+            _broadcastTelemetry.update { current ->
+                if (current.match?.id != matchId) current
+                else current.copy(
+                    events = events ?: current.events,
+                    detailInfo = detailInfo ?: current.detailInfo,
+                    isLoadingDetails = false
+                )
+            }
+        }
+    }
+
+    private fun syncBroadcastTelemetryFromLeagues(leagues: List<LeagueGroup>) {
+        val activeProgramId = _broadcast.value.activeProgramId
+        if (activeProgramId == null || activeProgramId.startsWith("highlight_")) return
+        val current = _broadcastTelemetry.value
+        val existingMatchId = current.match?.id
+        val updatedEntry = if (!existingMatchId.isNullOrBlank()) {
+            findMatchEntryById(leagues, existingMatchId)
+        } else {
+            findMatchEntryForBroadcastTitle(_broadcast.value.activeProgramTitle, leagues)
+        } ?: return
+
+        if (existingMatchId.isNullOrBlank()) {
+            resolveAndLoadBroadcastTelemetry(_broadcast.value.activeProgramTitle, leagues)
+            return
+        }
+
+        val prevHostGoals = current.match?.goals?.host
+        val prevGuestGoals = current.match?.goals?.guest
+        val nextHostGoals = updatedEntry.match.goals?.host
+        val nextGuestGoals = updatedEntry.match.goals?.guest
+        val scoreIncreased = prevHostGoals != null && prevGuestGoals != null &&
+            nextHostGoals != null && nextGuestGoals != null &&
+            (nextHostGoals > prevHostGoals || nextGuestGoals > prevGuestGoals)
+
+        val canFetchLiveDetails = updatedEntry.sport == 1 &&
+            updatedEntry.match.isLive &&
+            updatedEntry.match.id.all(Char::isDigit)
+
+        if (!canFetchLiveDetails) {
+            _broadcastTelemetry.update { state ->
+                state.copy(
+                    match = updatedEntry.match,
+                    leagueTitle = updatedEntry.leagueTitle.ifBlank { state.leagueTitle },
+                    leagueLogoUrl = updatedEntry.leagueLogoUrl.ifBlank { state.leagueLogoUrl },
+                    sport = updatedEntry.sport
+                )
+            }
+            return
+        }
+
+        val matchId = updatedEntry.match.id
+        broadcastTelemetryRefreshJob?.cancel()
+        broadcastTelemetryRefreshJob = viewModelScope.launch {
+            if (scoreIncreased && nextHostGoals != null && nextGuestGoals != null) {
+                // Fetch fresh events BEFORE publishing the incremented score so the real new scorer is ready atomically
+                val freshEvents = withTimeoutOrNull(2_000L) {
+                    runCatching { repository.fetchVarzesh3Events(matchId) }.getOrNull()
+                }
+                if (_broadcastTelemetry.value.match?.id == matchId) {
+                    _broadcastTelemetry.update { state ->
+                        state.copy(
+                            match = updatedEntry.match,
+                            leagueTitle = updatedEntry.leagueTitle.ifBlank { state.leagueTitle },
+                            leagueLogoUrl = updatedEntry.leagueLogoUrl.ifBlank { state.leagueLogoUrl },
+                            sport = updatedEntry.sport,
+                            events = freshEvents ?: state.events
+                        )
+                    }
+                }
+
+                // Refresh detailed stats/lineups concurrently
+                val detailDeferred = async {
+                    runCatching { repository.fetchVarzesh3MatchDetails(matchId) }.getOrNull()
+                }
+
+                // If the events API hasn't registered the new goalscorer yet, poll briefly so the real scorer pops in fast
+                val expectedTotal = nextHostGoals + nextGuestGoals
+                var latestEvents = freshEvents ?: _broadcastTelemetry.value.events
+                fun hasEventForNewScore(list: List<MatchEvent>): Boolean {
+                    val goals = list.filter { it.eventType == 1 }
+                    return goals.any { it.hostScore == nextHostGoals && it.guestScore == nextGuestGoals } ||
+                        goals.size >= expectedTotal
+                }
+                if (!hasEventForNewScore(latestEvents)) {
+                    for (retryDelayMs in longArrayOf(3_000L, 4_000L)) {
+                        delay(retryDelayMs)
+                        if (_broadcastTelemetry.value.match?.id != matchId) break
+                        val retryEvents = runCatching { repository.fetchVarzesh3Events(matchId) }.getOrNull()
+                        if (retryEvents != null) {
+                            latestEvents = retryEvents
+                            _broadcastTelemetry.update { state ->
+                                if (state.match?.id != matchId) state else state.copy(events = retryEvents)
+                            }
+                            if (hasEventForNewScore(retryEvents)) break
+                        }
+                    }
+                }
+
+                val detailInfo = detailDeferred.await()
+                if (detailInfo != null && _broadcastTelemetry.value.match?.id == matchId) {
+                    _broadcastTelemetry.update { state ->
+                        if (state.match?.id != matchId) state else state.copy(detailInfo = detailInfo)
+                    }
+                }
+            } else {
+                _broadcastTelemetry.update { state ->
+                    state.copy(
+                        match = updatedEntry.match,
+                        leagueTitle = updatedEntry.leagueTitle.ifBlank { state.leagueTitle },
+                        leagueLogoUrl = updatedEntry.leagueLogoUrl.ifBlank { state.leagueLogoUrl },
+                        sport = updatedEntry.sport
+                    )
+                }
+                val eventsDeferred = async { runCatching { repository.fetchVarzesh3Events(matchId) }.getOrNull() }
+                val detailsDeferred = async { runCatching { repository.fetchVarzesh3MatchDetails(matchId) }.getOrNull() }
+                val events = eventsDeferred.await()
+                val detailInfo = detailsDeferred.await()
+                if (_broadcastTelemetry.value.match?.id == matchId) {
+                    _broadcastTelemetry.update { state ->
+                        state.copy(
+                            events = events ?: state.events,
+                            detailInfo = detailInfo ?: state.detailInfo
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -988,74 +1345,104 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            _scores.update {
-                it.copy(
-                    isLoading = true,
-                    isManualScoreSyncing = isUserInitiated,
-                    statusText = if (it.leagues.isEmpty() && !silent) "در حال دریافت نتایج…" else it.statusText
-                )
+            executeLiveScoresFetch(silent = silent, isUserInitiated = isUserInitiated)
+        }
+    }
+
+    private suspend fun executeLiveScoresFetch(
+        silent: Boolean = false,
+        isUserInitiated: Boolean = false
+    ): Boolean {
+        if (_scores.value.isLoading) {
+            if (isUserInitiated) {
+                _scores.update { it.copy(isManualScoreSyncing = true) }
             }
-            runCatching {
+            return _scores.value.leagues.isNotEmpty()
+        }
+        _scores.update {
+            it.copy(
+                isLoading = true,
+                isManualScoreSyncing = isUserInitiated,
+                statusText = if (it.leagues.isEmpty() && !silent) "در حال دریافت نتایج…" else it.statusText
+            )
+        }
+        try {
+            val result = runCatching {
                 repository.fetchVarzesh3LiveScores()
-            }.onSuccess { leagues ->
-                val computed = withContext(Dispatchers.Default) {
-                    val allEntries = leagues.flatMap { league ->
-                        league.matches.map { match ->
-                            MatchEntry(match = match, leagueTitle = league.title, sport = league.sport)
+            }
+            return result.fold(
+                onSuccess = { leagues ->
+                    val computed = withContext(Dispatchers.Default) {
+                        val allEntries = leagues.flatMap { league ->
+                            league.matches.map { match ->
+                                MatchEntry(match = match, leagueTitle = league.title, sport = league.sport)
+                            }
+                        }
+                        val liveEntries = allEntries.filter { it.match.isLive }
+                        val upcomingEntries = allEntries
+                            .filter { !it.match.isLive && it.match.goals == null }
+                            .sortedBy { it.match.startOnUtc }
+                        val finishedEntries = allEntries.filter { !it.match.isLive && it.match.goals != null }
+                        val featured = (liveEntries + upcomingEntries + finishedEntries).take(7)
+                        Triple(allEntries.size, liveEntries.size, featured)
+                    }
+                    val (totalCount, liveCount, featured) = computed
+
+                    val nowMs = System.currentTimeMillis()
+                    val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
+                    val autoFilter = if (!_scores.value.filterTouched) {
+                        if (liveCount > 0) ScoreFilter.LIVE else ScoreFilter.ALL
+                    } else {
+                        _scores.value.filter
+                    }
+
+                    val shownCount = if (autoFilter == ScoreFilter.LIVE) liveCount else totalCount
+                    val label = if (autoFilter == ScoreFilter.LIVE) "بازی در جریان" else "بازی در فهرست"
+                    _scores.update {
+                        it.copy(
+                            leagues = leagues,
+                            featuredMatches = featured,
+                            liveCount = liveCount,
+                            filter = autoFilter,
+                            isLoading = false,
+                            isManualScoreSyncing = false,
+                            lastUpdatedTime = SportsRepository.toPersianDigits(timeStr),
+                            lastUpdatedEpochMs = nowMs,
+                            statusText = "${SportsRepository.toPersianDigits(shownCount)} $label · ${SportsRepository.toPersianDigits(timeStr)}"
+                        )
+                    }
+
+                    processWatchedMatchesDiff(leagues)
+                    enrichMergedGamesVisuals()
+                    syncOpenMatchDetailFromLeagues(leagues)
+                    syncBroadcastTelemetryFromLeagues(leagues)
+
+                    pendingDeepLinkMatchId?.let { targetId ->
+                        pendingDeepLinkMatchId = null
+                        findMatchEntryById(leagues, targetId)?.let { entry ->
+                            _currentTab.value = AppTab.SCORES
+                            openMatchDetail(entry.match, entry.leagueTitle, entry.sport)
                         }
                     }
-                    val liveEntries = allEntries.filter { it.match.isLive }
-                    val upcomingEntries = allEntries
-                        .filter { !it.match.isLive && it.match.goals == null }
-                        .sortedBy { it.match.startOnUtc }
-                    val finishedEntries = allEntries.filter { !it.match.isLive && it.match.goals != null }
-                    val featured = (liveEntries + upcomingEntries + finishedEntries).take(7)
-                    Triple(allEntries.size, liveEntries.size, featured)
-                }
-                val (totalCount, liveCount, featured) = computed
-
-                val nowMs = System.currentTimeMillis()
-                val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(nowMs))
-                val autoFilter = if (!_scores.value.filterTouched) {
-                    if (liveCount > 0) ScoreFilter.LIVE else ScoreFilter.ALL
-                } else {
-                    _scores.value.filter
-                }
-
-                val shownCount = if (autoFilter == ScoreFilter.LIVE) liveCount else totalCount
-                val label = if (autoFilter == ScoreFilter.LIVE) "بازی در جریان" else "بازی در فهرست"
-                _scores.update {
-                    it.copy(
-                        leagues = leagues,
-                        featuredMatches = featured,
-                        liveCount = liveCount,
-                        filter = autoFilter,
-                        isLoading = false,
-                        isManualScoreSyncing = false,
-                        lastUpdatedTime = SportsRepository.toPersianDigits(timeStr),
-                        lastUpdatedEpochMs = nowMs,
-                        statusText = "${SportsRepository.toPersianDigits(shownCount)} $label · ${SportsRepository.toPersianDigits(timeStr)}"
-                    )
-                }
-
-                processWatchedMatchesDiff(leagues)
-                enrichMergedGamesVisuals()
-                syncOpenMatchDetailFromLeagues(leagues)
-
-                pendingDeepLinkMatchId?.let { targetId ->
-                    pendingDeepLinkMatchId = null
-                    findMatchEntryById(leagues, targetId)?.let { entry ->
-                        _currentTab.value = AppTab.SCORES
-                        openMatchDetail(entry.match, entry.leagueTitle, entry.sport)
+                    true
+                },
+                onFailure = { err ->
+                    _scores.update {
+                        it.copy(
+                            isLoading = false,
+                            isManualScoreSyncing = false,
+                            statusText = "خطا در دریافت: ${err.message ?: "اتصال برقرار نشد"}"
+                        )
                     }
+                    false
                 }
-            }.onFailure { err ->
-                _scores.update {
-                    it.copy(
-                        isLoading = false,
-                        isManualScoreSyncing = false,
-                        statusText = "خطا در دریافت: ${err.message ?: "اتصال برقرار نشد"}"
-                    )
+            )
+        } finally {
+            _scores.update { state ->
+                if (state.isLoading || state.isManualScoreSyncing) {
+                    state.copy(isLoading = false, isManualScoreSyncing = false)
+                } else {
+                    state
                 }
             }
         }
@@ -1231,20 +1618,99 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         val cleanName = team.name.trim()
         if (cleanName.isBlank()) return
         val current = _favoriteTeams.value
-        val exists = current.any { it.name.equals(cleanName, ignoreCase = true) }
+        val exists = current.any { WorldTeamDirectory.areTeamNamesEquivalent(it.name, cleanName) }
         val updated = if (exists) {
-            current.filterNot { it.name.equals(cleanName, ignoreCase = true) }
+            current.filterNot { WorldTeamDirectory.areTeamNamesEquivalent(it.name, cleanName) }
         } else {
+            val directoryFallback = WorldTeamDirectory.findEntryByName(cleanName)
             current + FavoriteTeam(
                 name = cleanName,
-                logoUrl = team.logoUrl,
-                leagueTitle = leagueTitle,
+                logoUrl = team.logoUrl.ifBlank { directoryFallback?.logoUrl.orEmpty() },
+                leagueTitle = leagueTitle.ifBlank { directoryFallback?.leagueTitle.orEmpty() },
                 sport = sport
             )
         }
         _favoriteTeams.value = updated
         viewModelScope.launch { settingsStore.saveFavoriteTeams(updated) }
         showToast(if (exists) "$cleanName از علاقه‌مندی‌ها حذف شد." else "$cleanName به تیم‌های محبوب اضافه شد.")
+    }
+
+    fun updateTeamSearchQuery(query: String) {
+        teamSearchJob?.cancel()
+        val clean = query.trim()
+        if (clean.isBlank()) {
+            _teamSearch.value = TeamSearchUiState(query = "", results = emptyList(), isSearching = false)
+            return
+        }
+
+        // Instant zero-latency matches from loaded leagues + WorldTeamDirectory (Persian & English)
+        val currentLeagues = _scores.value.leagues
+        val normClean = WorldTeamDirectory.normalize(clean)
+        val instantMerged = linkedMapOf<String, TeamSearchResult>()
+
+        currentLeagues.forEach { league ->
+            league.matches.forEach { match ->
+                listOf(match.host, match.guest).forEach { team ->
+                    val normTeam = WorldTeamDirectory.normalize(team.name)
+                    val normLeague = WorldTeamDirectory.normalize(league.title)
+                    if (normTeam.isNotBlank() &&
+                        (normTeam.contains(normClean) ||
+                            normLeague.contains(normClean) ||
+                            WorldTeamDirectory.areTeamNamesEquivalent(team.name, clean))
+                    ) {
+                        val key = WorldTeamDirectory.canonicalKey(team.name)
+                        if (!instantMerged.containsKey(key)) {
+                            instantMerged[key] = TeamSearchResult(team, league.title, league.sport)
+                        }
+                    }
+                }
+            }
+        }
+
+        WorldTeamDirectory.search(clean, limit = 18).forEach { item ->
+            val key = WorldTeamDirectory.canonicalKey(item.team.name)
+            val existing = instantMerged[key]
+            if (existing == null) {
+                instantMerged[key] = item
+            } else if (existing.team.logoUrl.isBlank() && item.team.logoUrl.isNotBlank()) {
+                instantMerged[key] = existing.copy(
+                    team = existing.team.copy(logoUrl = item.team.logoUrl),
+                    leagueTitle = existing.leagueTitle.ifBlank { item.leagueTitle }
+                )
+            }
+        }
+
+        val instantList = instantMerged.values.take(18)
+
+        if (clean.length < 2) {
+            _teamSearch.value = TeamSearchUiState(
+                query = query,
+                results = instantList,
+                isSearching = false
+            )
+            return
+        }
+
+        _teamSearch.value = TeamSearchUiState(
+            query = query,
+            results = instantList,
+            isSearching = true
+        )
+
+        teamSearchJob = viewModelScope.launch {
+            delay(240L)
+            val remoteResults = runCatching {
+                repository.searchTeams(clean, currentLeagues)
+            }.getOrDefault(instantList)
+            val finalResults = if (remoteResults.isNotEmpty()) remoteResults else instantList
+            if (WorldTeamDirectory.normalize(_teamSearch.value.query) == normClean) {
+                _teamSearch.value = TeamSearchUiState(
+                    query = query,
+                    results = finalResults,
+                    isSearching = false
+                )
+            }
+        }
     }
 
     fun openTeamProfile(team: TeamInfo, leagueTitle: String = "", sport: Int = 1) {

@@ -45,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,17 +56,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppTab
 import com.example.data.model.TeamInfo
 import com.example.notifications.MatchNotificationManager
+import com.example.ui.components.BroadcastPipIntegrationEffect
 import com.example.ui.components.BroadcastPlayerController
 import com.example.ui.components.FullscreenBroadcastPlayerOverlay
 import com.example.ui.components.KeepActivityScreenOnEffect
 import com.example.ui.components.KhateBaziBottomBar
 import com.example.ui.components.KhateBaziTopBar
 import com.example.ui.components.NotificationSettingsSheet
+import com.example.ui.components.PictureInPictureVideoStage
 import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.components.TabIconWithLiveBadge
 import com.example.ui.components.WatchSourceChooserSheet
 import com.example.ui.components.rememberBroadcastPlayerController
-import kotlinx.coroutines.delay
+import com.example.ui.components.rememberIsInPipMode
 import kotlinx.coroutines.flow.map
 import com.example.ui.screens.BroadcastScreen
 import com.example.ui.screens.FavoritesScreen
@@ -87,21 +88,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                splashScreenView.remove()
+            }
+        }
         enableEdgeToEdge()
         handleDeepLinkIntent(intent)
         setContent {
             val isDarkTheme by remember(viewModel) {
                 viewModel.settings.map { it.isDarkTheme }
             }.collectAsStateWithLifecycle(initialValue = viewModel.settings.value.isDarkTheme)
+            val isSplashVisible by remember(viewModel) {
+                viewModel.startupState.map { it.splashVisible }
+            }.collectAsStateWithLifecycle(initialValue = viewModel.startupState.value.splashVisible)
+            val useDarkSystemBars = isDarkTheme || isSplashVisible
 
-            DisposableEffect(isDarkTheme) {
+            DisposableEffect(useDarkSystemBars) {
                 enableEdgeToEdge(
-                    statusBarStyle = if (isDarkTheme) {
+                    statusBarStyle = if (useDarkSystemBars) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                     },
-                    navigationBarStyle = if (isDarkTheme) {
+                    navigationBarStyle = if (useDarkSystemBars) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                     } else {
                         SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -134,6 +144,38 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun KhateBaziApp(viewModel: SportsViewModel) {
+    val startupState by viewModel.startupState.collectAsStateWithLifecycle()
+    var allowMainContentMount by remember { mutableStateOf(!startupState.splashVisible) }
+
+    LaunchedEffect(startupState.splashVisible) {
+        if (!startupState.splashVisible) {
+            allowMainContentMount = true
+        } else if (!allowMainContentMount) {
+            // Keep the Main Thread & GPU 100% dedicated to the active Lottie reveal (0s..2.6s),
+            // then quietly mount the Home UI underneath the static final frames (~3.0s..4.08s).
+            kotlinx.coroutines.delay(3_000L)
+            allowMainContentMount = true
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (allowMainContentMount) {
+            KhateBaziMainContent(viewModel = viewModel)
+        }
+
+        StartupSplashOverlay(
+            visible = startupState.splashVisible,
+            startupState = startupState,
+            onRetry = viewModel::retryStartupInitialization,
+            onContinueOffline = viewModel::continueOfflineFromStartup,
+            onReadyTransitionComplete = viewModel::markSplashTransitionCompleted,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun KhateBaziMainContent(viewModel: SportsViewModel) {
     val context = LocalContext.current
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
@@ -142,21 +184,17 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
     val streamUrl by remember(viewModel) {
         viewModel.broadcast.map { it.streamUrl }
     }.collectAsStateWithLifecycle(initialValue = null)
-    val hasActiveProgram by remember(viewModel) {
-        viewModel.broadcast.map { it.activeProgramId != null || !it.streamUrl.isNullOrBlank() }
+    val activeProgramId by remember(viewModel) {
+        viewModel.broadcast.map { it.activeProgramId }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val isPlayerFullscreen by remember(viewModel) {
+        viewModel.broadcast.map { it.isFullscreen }
     }.collectAsStateWithLifecycle(initialValue = false)
+    val hasActiveProgram = activeProgramId != null || !streamUrl.isNullOrBlank()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showNotificationSheet by remember { mutableStateOf(false) }
-    var showStartupSplash by rememberSaveable { mutableStateOf(true) }
-
-    LaunchedEffect(Unit) {
-        if (showStartupSplash) {
-            delay(850L)
-            showStartupSplash = false
-        }
-    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -203,6 +241,20 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
     )
     KeepActivityScreenOnEffect(enabled = hasActiveProgram)
 
+    val isInPipMode = rememberIsInPipMode()
+    val isHighlightPlaying = activeProgramId?.startsWith("highlight_") == true
+    val isPlayerScreenVisible = isPlayerFullscreen ||
+        (currentTab == AppTab.BROADCAST && !isHighlightPlaying) ||
+        (currentTab == AppTab.HIGHLIGHTS && isHighlightPlaying)
+    val shouldAutoEnterPip = !streamUrl.isNullOrBlank() &&
+        isPlayerScreenVisible &&
+        (playerController.isPlaying || playerController.isBuffering)
+
+    BroadcastPipIntegrationEffect(
+        controller = playerController,
+        shouldAutoEnterPip = shouldAutoEnterPip
+    )
+
     val hasAnyOverlayOpen by remember(viewModel) {
         kotlinx.coroutines.flow.combine(
             viewModel.detail.map { it.isOpen },
@@ -213,8 +265,16 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
         ) { a, b, c, d, e -> a || b || c || d || e }
     }.collectAsStateWithLifecycle(initialValue = false)
 
-    if (currentTab != AppTab.BROADCAST && !hasAnyOverlayOpen) {
+    if (currentTab != AppTab.BROADCAST && !hasAnyOverlayOpen && !isInPipMode) {
         BackHandler { viewModel.selectTab(AppTab.BROADCAST) }
+    }
+
+    if (isInPipMode && !streamUrl.isNullOrBlank()) {
+        PictureInPictureVideoStage(
+            controller = playerController,
+            modifier = Modifier.fillMaxSize()
+        )
+        return
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -281,13 +341,6 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
             onDismissNotificationSheet = { showNotificationSheet = false },
             runWithNotificationPermission = runWithNotificationPermission
         )
-
-        if (showStartupSplash) {
-            StartupSplashOverlay(
-                visible = true,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
     }
 }
 
@@ -400,6 +453,7 @@ private fun TabScreenHost(
     when (tab) {
         AppTab.BROADCAST -> {
             val broadcast by viewModel.broadcast.collectAsStateWithLifecycle()
+            val broadcastTelemetry by viewModel.broadcastTelemetry.collectAsStateWithLifecycle()
             BroadcastScreen(
                 broadcastState = broadcast,
                 onFilterChange = viewModel::setBroadcastFilter,
@@ -410,7 +464,9 @@ private fun TabScreenHost(
                 onPlayerError = viewModel::onPlayerError,
                 onSearchChange = viewModel::updateBroadcastSearch,
                 onRefreshPrograms = viewModel::loadPrograms,
-                playerController = playerController
+                playerController = playerController,
+                broadcastTelemetry = broadcastTelemetry,
+                onOpenMatchDetail = viewModel::openMatchDetail
             )
         }
 
@@ -461,6 +517,7 @@ private fun TabScreenHost(
 
         AppTab.FAVORITES -> {
             val favoriteTeams by viewModel.favoriteTeams.collectAsStateWithLifecycle()
+            val teamSearch by viewModel.teamSearch.collectAsStateWithLifecycle()
             val leagues by remember(viewModel) {
                 viewModel.scores.map { it.leagues }
             }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -489,7 +546,9 @@ private fun TabScreenHost(
                     runWithNotificationPermission {
                         viewModel.sendTestNotification()
                     }
-                }
+                },
+                teamSearchState = teamSearch,
+                onTeamSearchQueryChange = viewModel::updateTeamSearchQuery
             )
         }
     }
@@ -679,14 +738,20 @@ private fun OverlaysHost(
         }
     }
 
-    val fullscreenInfo by remember(viewModel) {
-        viewModel.broadcast.map { Triple(it.isFullscreen, it.streamUrl, it.activeProgramTitle) }
-    }.collectAsStateWithLifecycle(initialValue = Triple(false, null, ""))
-    if (fullscreenInfo.first && !fullscreenInfo.second.isNullOrBlank()) {
+    val broadcastState by viewModel.broadcast.collectAsStateWithLifecycle()
+    val broadcastTelemetry by viewModel.broadcastTelemetry.collectAsStateWithLifecycle()
+    if (broadcastState.isFullscreen && !broadcastState.streamUrl.isNullOrBlank()) {
+        val isHighlightFullscreen = broadcastState.activeProgramId?.startsWith("highlight_") == true
         FullscreenBroadcastPlayerOverlay(
             controller = playerController,
-            programTitle = fullscreenInfo.third,
-            onExitFullscreen = { viewModel.setFullscreen(false) }
+            programTitle = broadcastState.activeProgramTitle,
+            onExitFullscreen = { viewModel.setFullscreen(false) },
+            telemetry = if (isHighlightFullscreen) com.example.data.model.BroadcastMatchTelemetry() else broadcastTelemetry,
+            qualities = broadcastState.qualities,
+            activeQualityIndex = broadcastState.activeQualityIndex,
+            onSelectQuality = viewModel::selectStreamQuality,
+            onOpenMatchDetail = viewModel::openMatchDetail,
+            enablePremierLeagueBroadcastHud = !isHighlightFullscreen
         )
     }
 }

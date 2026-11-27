@@ -3,12 +3,17 @@ package com.example
 import com.example.data.model.BroadcastProgram
 import com.example.data.model.BroadcastSource
 import com.example.data.model.LeagueGroup
+import com.example.data.model.MatchEvent
 import com.example.data.model.MatchGoals
 import com.example.data.model.MatchSummary
 import com.example.data.model.TeamInfo
+import com.example.data.model.WorldTeamDirectory
 import com.example.data.network.SportsRepository
+import com.example.ui.components.resolveNewGoalEventForScore
+import com.example.ui.components.stableGoalEventKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.Font
@@ -167,5 +172,124 @@ class ExampleUnitTest {
         val key2330 = SportsRepository.broadcastSortKeyMinutes("۲۳:۳۰", isTomorrow = false, nowMs = tehran0030Ms, isLive = true)
         val key0015 = SportsRepository.broadcastSortKeyMinutes("۰۰:۱۵", isTomorrow = false, nowMs = tehran0030Ms, isLive = true)
         assertTrue(key2330 < key0015)
+    }
+
+    @Test
+    fun worldTeamDirectoryFindsPersianAndEnglishTeamsInstantly() {
+        val barcaFa = WorldTeamDirectory.search("بارسلونا")
+        assertTrue(barcaFa.isNotEmpty())
+        assertEquals("بارسلونا", barcaFa.first().team.name)
+        assertTrue(barcaFa.first().team.logoUrl.startsWith("https://"))
+
+        val barcaPrefix = WorldTeamDirectory.search("بارس")
+        assertTrue(barcaPrefix.any { it.team.name == "بارسلونا" })
+        assertEquals("Barcelona", WorldTeamDirectory.resolveEnglishQuery("بارس"))
+
+        val barcaEn = WorldTeamDirectory.search("barcelona")
+        assertTrue(barcaEn.any { it.team.name == "بارسلونا" })
+
+        val realFa = WorldTeamDirectory.search("رئال")
+        assertTrue(realFa.any { it.team.name == "رئال مادرید" })
+
+        val persepolisFa = WorldTeamDirectory.search("پرسپولیس")
+        assertTrue(persepolisFa.any { it.team.name == "پرسپولیس" })
+
+        assertTrue(WorldTeamDirectory.areTeamNamesEquivalent("بارسلونا", "Barcelona"))
+        assertTrue(WorldTeamDirectory.areTeamNamesEquivalent("بارسلونا", "FC Barcelona"))
+        assertTrue(WorldTeamDirectory.areTeamNamesEquivalent("آرسنال", "ارسنال"))
+    }
+
+    @Test
+    fun goalEventResolutionNeverReturnsPreviousScorer() {
+        val firstGoal = MatchEvent(
+            id = "0_21_1",
+            time = "21",
+            rawTime = 21,
+            eventType = 1,
+            side = 0,
+            description = "گل برای لیورپول",
+            strikerName = "محمد صلاح",
+            hostScore = 1,
+            guestScore = 0
+        )
+        val secondGoal = MatchEvent(
+            id = "1_54_1",
+            time = "54",
+            rawTime = 54,
+            eventType = 1,
+            side = 0,
+            description = "گل برای لیورپول",
+            strikerName = "لوئیس دیاز",
+            hostScore = 2,
+            guestScore = 0
+        )
+
+        val seenAfterFirst = setOf(stableGoalEventKey(firstGoal))
+
+        // Score just became 2-0, but events feed still only contains the 1-0 goal: MUST return null (never Salah!)
+        assertNull(
+            resolveNewGoalEventForScore(
+                events = listOf(firstGoal),
+                hostGoals = 2,
+                guestGoals = 0,
+                scoringSide = 0,
+                seenGoalKeys = seenAfterFirst
+            )
+        )
+        // Even if seenGoalKeys was empty (e.g. cold open right before goal #2), stamped 1-0 event MUST be rejected for 2-0!
+        assertNull(
+            resolveNewGoalEventForScore(
+                events = listOf(firstGoal),
+                hostGoals = 2,
+                guestGoals = 0,
+                scoringSide = 0,
+                seenGoalKeys = emptySet()
+            )
+        )
+
+        // Once events feed updates with goal #2, MUST resolve Luis Diaz!
+        val resolvedSecond = resolveNewGoalEventForScore(
+            events = listOf(firstGoal, secondGoal),
+            hostGoals = 2,
+            guestGoals = 0,
+            scoringSide = 0,
+            seenGoalKeys = seenAfterFirst
+        )
+        assertEquals("لوئیس دیاز", resolvedSecond?.strikerName)
+
+        // When matchResult is null on events, seenGoalKeys still blocks the previous goalscorer
+        val firstNoScore = firstGoal.copy(hostScore = null, guestScore = null)
+        val secondNoScore = secondGoal.copy(hostScore = null, guestScore = null)
+        val seenNoScore = setOf(stableGoalEventKey(firstNoScore))
+        assertNull(
+            resolveNewGoalEventForScore(
+                events = listOf(firstNoScore),
+                hostGoals = 2,
+                guestGoals = 0,
+                scoringSide = 0,
+                seenGoalKeys = seenNoScore
+            )
+        )
+        assertEquals(
+            "لوئیس دیاز",
+            resolveNewGoalEventForScore(
+                events = listOf(firstNoScore, secondNoScore),
+                hostGoals = 2,
+                guestGoals = 0,
+                scoringSide = 0,
+                seenGoalKeys = seenNoScore
+            )?.strikerName
+        )
+    }
+
+    @Test
+    fun beinSplashLottieResourceIsBundledOfflineWithExactTiming() {
+        val file = File("src/main/res/raw/bein_splash.json")
+        assertTrue("Missing local Lottie splash resource", file.exists())
+        val content = file.readText()
+        assertTrue("Expected 25 fps", content.contains("\"fr\":25"))
+        assertTrue("Expected op=102 (4.08s)", content.contains("\"op\":102"))
+        assertTrue("Expected embedded base64 beIN logo", content.contains("\"id\":\"bein_logo\"") && content.contains("data:image/png;base64,"))
+        assertTrue("Expected #1c1c1c background solid", content.contains("\"sc\":\"#1c1c1c\""))
     }
 }

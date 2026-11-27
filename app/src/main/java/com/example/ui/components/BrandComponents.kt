@@ -22,6 +22,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.model.AppTab
@@ -284,53 +287,66 @@ fun SportsBottomNavigation(
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = rememberReducedMotionEnabled()
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val activeAccent = if (isDark) PlCyanAccent else PlPlum
+    val pillContainerColor = if (isDark) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+    }
+    val pillBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    }
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("persistent_bottom_nav_bar"),
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.98f),
-        tonalElevation = 0.dp
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
-            HorizontalDivider(
-                thickness = 0.6.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-            )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .testTag("persistent_bottom_nav_bar"),
+            shape = RoundedCornerShape(28.dp),
+            color = pillContainerColor,
+            shadowElevation = if (isDark) 10.dp else 8.dp,
+            border = BorderStroke(1.dp, pillBorderColor)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .height(62.dp)
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppTab.entries.forEach { tab ->
                     val selected = currentTab == tab
-                    val activeAccent = if (MaterialTheme.colorScheme.background.red < 0.2f) {
-                        PlCyanAccent
-                    } else {
-                        PlPlum
-                    }
                     val iconTint by animateColorAsState(
                         targetValue = if (selected) {
                             activeAccent
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
                         },
                         animationSpec = tween(if (reducedMotion) 0 else 180),
                         label = "navIconTint"
                     )
-                    val indicatorWidth by animateDpAsState(
-                        targetValue = if (selected) 26.dp else 0.dp,
-                        animationSpec = if (reducedMotion) tween(0) else spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "navIndicatorWidth"
+                    val itemBg by animateColorAsState(
+                        targetValue = if (selected) {
+                            activeAccent.copy(alpha = if (isDark) 0.14f else 0.11f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(if (reducedMotion) 0 else 200),
+                        label = "navItemPillBg"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.06f else 1f,
+                        targetValue = if (selected) 1.07f else 1f,
                         animationSpec = if (reducedMotion) tween(0) else spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
@@ -343,28 +359,17 @@ fun SportsBottomNavigation(
                             .weight(1f)
                             .fillMaxSize()
                             .minimumInteractiveComponentSize()
-                            .bouncyClickable(pressedScale = 0.95f) {
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(itemBg)
+                            .bouncyClickable(pressedScale = 0.94f) {
                                 onSelectTab(tab)
                             }
                             .testTag("nav_tab_${tab.route}"),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Sleek Premier League broadcast top hairline indicator
-                        if (indicatorWidth > 0.dp) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .width(indicatorWidth)
-                                    .height(2.5.dp)
-                                    .clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp))
-                                    .background(activeAccent)
-                            )
-                        }
-
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(top = 4.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             TabIconWithLiveBadge(
                                 tab = tab,
@@ -597,55 +602,83 @@ fun NotificationSettingsSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface
+        containerColor = PlBroadcastDeepPlum,
+        contentColor = Color.White
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 18.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Premier League Broadcast Sheet Header Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = PlBroadcastDarkPurple,
+                border = BorderStroke(1.dp, PlBroadcastBrightPurple.copy(alpha = 0.65f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "هشدارهای هوشمند",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(PlBroadcastBrightPurple, PlCyanAccent, PlBroadcastBrightPurple)
+                                )
+                            )
                     )
-                    Text(
-                        text = "اعلان‌ها و یادآور بازی‌ها",
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "BROADCAST ALERTS",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 1.sp
+                                ),
+                                fontWeight = FontWeight.Black,
+                                color = PlCyanAccent
+                            )
+                            Text(
+                                text = "اعلان‌ها و یادآور بازی‌ها",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Black,
+                                color = Color.White
+                            )
+                        }
+                        Switch(
+                            checked = notificationSettings.enabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings(notificationSettings.copy(enabled = checked))
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = PlBroadcastBrightPurple,
+                                uncheckedThumbColor = Color.White.copy(alpha = 0.72f),
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
+                            ),
+                            modifier = Modifier.testTag("notifications_master_switch")
+                        )
+                    }
                 }
-                Switch(
-                    checked = notificationSettings.enabled,
-                    onCheckedChange = { checked ->
-                        onUpdateSettings(notificationSettings.copy(enabled = checked))
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.testTag("notifications_master_switch")
-                )
             }
 
             Text(
                 text = "زنگولهٔ هر بازی را در نتایج یا جزئیات بزن تا یادآور شروع و گل‌های زنده برایت ارسال شود.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color.White.copy(alpha = 0.74f)
             )
 
             if (notificationSettings.enabled) {
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                HorizontalDivider(thickness = 0.8.dp, color = Color.White.copy(alpha = 0.14f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -653,11 +686,16 @@ fun NotificationSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("یادآور شروع بازی", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "اعلان پیش از سوت آغاز مسابقه",
+                            text = "یادآور شروع بازی",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "اعلان پیش از سوت آغاز مسابقه",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.68f)
                         )
                     }
                     Switch(
@@ -666,8 +704,10 @@ fun NotificationSettingsSheet(
                             onUpdateSettings(notificationSettings.copy(notifyOnKickoff = it))
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PlBroadcastBrightPurple,
+                            uncheckedThumbColor = Color.White.copy(alpha = 0.72f),
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
                         ),
                         modifier = Modifier.testTag("notifications_kickoff_switch")
                     )
@@ -678,31 +718,46 @@ fun NotificationSettingsSheet(
                         Text(
                             text = "زمان ارسال یادآور:",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = PlCyanAccent
                         )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.28f))
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             listOf(
                                 0 to "لحظهٔ شروع",
                                 5 to "۵ دقیقه قبل",
                                 15 to "۱۵ دقیقه قبل"
                             ).forEach { (minutes, label) ->
-                                FilterChip(
-                                    selected = notificationSettings.kickoffLeadMinutes == minutes,
-                                    onClick = {
-                                        onUpdateSettings(
-                                            notificationSettings.copy(kickoffLeadMinutes = minutes)
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                    modifier = Modifier.testTag("lead_minutes_$minutes")
-                                )
+                                val selected = notificationSettings.kickoffLeadMinutes == minutes
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (selected) PlBroadcastBrightPurple else Color.Transparent,
+                                    border = if (selected) BorderStroke(0.8.dp, PlCyanAccent.copy(alpha = 0.65f)) else null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable {
+                                            onUpdateSettings(
+                                                notificationSettings.copy(kickoffLeadMinutes = minutes)
+                                            )
+                                        }
+                                        .testTag("lead_minutes_$minutes")
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Black else FontWeight.Medium,
+                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -714,11 +769,16 @@ fun NotificationSettingsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("تغییر نتیجه و گل‌های زنده", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "اعلان فوری هنگام ثبت گل یا پایان بازی",
+                            text = "تغییر نتیجه و گل‌های زنده",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "اعلان فوری هنگام ثبت گل یا پایان بازی",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.68f)
                         )
                     }
                     Switch(
@@ -727,63 +787,86 @@ fun NotificationSettingsSheet(
                             onUpdateSettings(notificationSettings.copy(notifyOnScoreChange = it))
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PlBroadcastBrightPurple,
+                            uncheckedThumbColor = Color.White.copy(alpha = 0.72f),
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
                         ),
                         modifier = Modifier.testTag("notifications_score_switch")
                     )
                 }
 
-                OutlinedButton(
-                    onClick = onSendTestNotification,
+                Surface(
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, PlBroadcastBrightPurple.copy(alpha = 0.85f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(PlBroadcastDarkPurple, Color(0xFF5A1682), PlBroadcastDarkPurple)
+                            )
+                        )
+                        .clickable(onClick = onSendTestNotification)
                         .testTag("test_notification_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("ارسال اعلان آزمایشی", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = PlCyanAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "ارسال اعلان آزمایشی",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
 
             if (watchedMatches.isNotEmpty()) {
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outline)
+                HorizontalDivider(thickness = 0.8.dp, color = Color.White.copy(alpha = 0.14f))
                 Text(
                     text = "مسابقات دنبال‌شده (${SportsRepository.toPersianDigits(watchedMatches.size)})",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    fontWeight = FontWeight.Bold,
+                    color = PlCyanAccent
                 )
                 watchedMatches.forEach { watched ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                        shape = RoundedCornerShape(14.dp),
+                        color = PlBroadcastDarkPurple.copy(alpha = 0.75f),
+                        border = BorderStroke(0.8.dp, PlBroadcastBrightPurple.copy(alpha = 0.45f))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${watched.hostName} ـ ${watched.guestName}",
-                                    style = MaterialTheme.typography.titleSmall
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                                 Text(
                                     text = watched.leagueTitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = Color.White.copy(alpha = 0.68f)
                                 )
                             }
                             IconButton(
@@ -795,7 +878,7 @@ fun NotificationSettingsSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.NotificationsOff,
                                     contentDescription = stringResource(R.string.cd_unwatch_match),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = Color.White.copy(alpha = 0.80f)
                                 )
                             }
                         }

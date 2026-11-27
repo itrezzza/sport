@@ -9,4 +9,18 @@
     <string name="cd_match_notifications">یادآور و اعلان مسابقه</string>
     <string name="cd_unwatch_match">لغو اعلان مسابقه</string>
     <string name="cd_notification_settings">تنظیمات اعلان‌ها</string>
+    <string name="splash_broadcast_subtitle">LIVE SPORTS BROADCAST</string>
+    <string name="splash_preparing_experience">PREPARING YOUR EXPERIENCE</string>
+    <string name="splash_stage_config">در حال آماده‌سازی تنظیمات…</string>
+    <string name="splash_stage_broadcast">در حال اتصال به شبکه پخش زنده…</string>
+    <string name="splash_stage_scores">در حال همگام‌سازی نتایج زنده…</string>
+    <string name="splash_stage_ready">آماده برای شروع پخش</string>
+    <string name="splash_error_offline_title">اتصال اینترنت برقرار نیست</string>
+    <string name="splash_error_offline_desc">برای دریافت پخش زنده و نتایج مسابقات، اینترنت دستگاه را بررسی کرده و دوباره تلاش کنید.</string>
+    <string name="splash_error_network_title">خطا در آماده‌سازی اولیه</string>
+    <string name="splash_error_network_desc">اتصال به سرویس‌های پخش با مشکل روبه‌رو شد. لطفاً دوباره تلاش کنید.</string>
+    <string name="splash_error_timeout_title">زمان پاسخ‌گویی به پایان رسید</string>
+    <string name="splash_error_timeout_desc">پاسخ‌گویی سرور بیش از حد معمول طول کشید. لطفاً اتصال خود را بررسی کرده و مجدداً تلاش کنید.</string>
+    <string name="splash_retry">تلاش مجدد</string>
+    <string name="splash_continue_offline">ورود در حالت آفلاین</string>
 </resources>

@@ -20,6 +20,8 @@ import com.example.data.model.NewsFeedData
 import com.example.data.model.StatEntry
 import com.example.data.model.StreamQuality
 import com.example.data.model.TeamInfo
+import com.example.data.model.TeamSearchResult
+import com.example.data.model.WorldTeamDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,6 +29,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -48,17 +52,37 @@ import java.util.concurrent.TimeUnit
 class SportsRepository {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 64
+                maxRequestsPerHost = 12
+            }
+        )
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(18, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    private val fastFailoverClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile
+    private var preferredAparatHost: String? = null
 
     @Volatile
     private var lastServerNowMs: Long = 0L
 
     @Volatile
     private var lastServerCapturedAtMs: Long = 0L
+
+    @Volatile
+    private var cachedAdjacentDayTeams: List<TeamSearchResult> = emptyList()
+
+    @Volatile
+    private var cachedAdjacentDayFetchedAtMs: Long = 0L
 
     fun effectiveNowMs(): Long {
         val serverMs = lastServerNowMs
@@ -101,22 +125,24 @@ class SportsRepository {
                         }.getOrDefault(emptyList())
                     }
                     val tomorrowDeferred = async {
-                        runCatching {
-                            val jsonText = executeAparatGet(
-                                pathAndQuery = "/api/fa/v1/sport/sport/get_tomorrow_match_data?uuid=",
-                                preferIrHost = true
-                            )
-                            val nowMs = effectiveNowMs()
-                            parseAparatProgramsFeed(
-                                raw = jsonText,
-                                todayIsoDate = currentTehranIsoDate(nowMs),
-                                todayJalaliDate = currentTehranJalaliDate(nowMs),
-                                trustTodayEndpoint = true,
-                                clockCheckNowMs = nowMs
-                            ).map { prog ->
-                                prog.copy(isLive = false, isTomorrow = true)
-                            }
-                        }.getOrDefault(emptyList())
+                        withTimeoutOrNull(6_000L) {
+                            runCatching {
+                                val jsonText = executeAparatGet(
+                                    pathAndQuery = "/api/fa/v1/sport/sport/get_tomorrow_match_data?uuid=",
+                                    preferIrHost = true
+                                )
+                                val nowMs = effectiveNowMs()
+                                parseAparatProgramsFeed(
+                                    raw = jsonText,
+                                    todayIsoDate = currentTehranIsoDate(nowMs),
+                                    todayJalaliDate = currentTehranJalaliDate(nowMs),
+                                    trustTodayEndpoint = true,
+                                    clockCheckNowMs = nowMs
+                                ).map { prog ->
+                                    prog.copy(isLive = false, isTomorrow = true)
+                                }
+                            }.getOrDefault(emptyList())
+                        }.orEmpty()
                     }
                     val homeV2Deferred = async {
                         runCatching {
@@ -134,38 +160,42 @@ class SportsRepository {
                         }.getOrNull()
                     }
                     val homeV1Deferred = async {
-                        runCatching {
-                            val jsonText = executeAparatGet(
-                                pathAndQuery = "/api/fa/v1/sport/sport/get_home_data",
-                                preferIrHost = true
-                            )
-                            val nowMs = effectiveNowMs()
-                            parseAparatHomeData(
-                                raw = jsonText,
-                                todayIsoDate = currentTehranIsoDate(nowMs),
-                                todayJalaliDate = currentTehranJalaliDate(nowMs),
-                                clockCheckNowMs = nowMs
-                            )
-                        }.getOrNull()
+                        withTimeoutOrNull(6_000L) {
+                            runCatching {
+                                val jsonText = executeAparatGet(
+                                    pathAndQuery = "/api/fa/v1/sport/sport/get_home_data",
+                                    preferIrHost = true
+                                )
+                                val nowMs = effectiveNowMs()
+                                parseAparatHomeData(
+                                    raw = jsonText,
+                                    todayIsoDate = currentTehranIsoDate(nowMs),
+                                    todayJalaliDate = currentTehranJalaliDate(nowMs),
+                                    clockCheckNowMs = nowMs
+                                )
+                            }.getOrNull()
+                        }
                     }
 
                     val yesterdayLiveDeferred = async {
                         val preNowMs = effectiveNowMs()
                         if (!isTehranPostMidnightCarryoverHour(preNowMs)) return@async emptyList()
-                        runCatching {
-                            val jsonText = executeAparatGet(
-                                pathAndQuery = "/api/fa/v1/sport/sport/get_yesterday_match_data?uuid=",
-                                preferIrHost = true
-                            )
-                            val nowMs = effectiveNowMs()
-                            parseAparatProgramsFeed(
-                                raw = jsonText,
-                                todayIsoDate = currentTehranIsoDate(nowMs),
-                                todayJalaliDate = currentTehranJalaliDate(nowMs),
-                                trustTodayEndpoint = false,
-                                clockCheckNowMs = nowMs
-                            ).filter { it.isLive && !it.isTomorrow }
-                        }.getOrDefault(emptyList())
+                        withTimeoutOrNull(5_000L) {
+                            runCatching {
+                                val jsonText = executeAparatGet(
+                                    pathAndQuery = "/api/fa/v1/sport/sport/get_yesterday_match_data?uuid=",
+                                    preferIrHost = true
+                                )
+                                val nowMs = effectiveNowMs()
+                                parseAparatProgramsFeed(
+                                    raw = jsonText,
+                                    todayIsoDate = currentTehranIsoDate(nowMs),
+                                    todayJalaliDate = currentTehranJalaliDate(nowMs),
+                                    trustTodayEndpoint = false,
+                                    clockCheckNowMs = nowMs
+                                ).filter { it.isLive && !it.isTomorrow }
+                            }.getOrDefault(emptyList())
+                        }.orEmpty()
                     }
 
                     val todayPrograms = todayDeferred.await()
@@ -729,6 +759,339 @@ class SportsRepository {
         return ""
     }
 
+    /**
+     * Real multi-source global team search so users can find and follow ANY club or national team
+     * (not limited to teams playing today). Combines:
+     * 1. WorldTeamDirectory (instant Persian/English clubs & national teams with official crests)
+     * 2. ESPN public autocomplete search (`site.web.api.espn.com`) with strict 3.5s timeout
+     * 3. Live Persian search endpoint (`search-api.varzesh3.ir`) with strict 3.5s timeout
+     * 4. TheSportsDB public club search (`thesportsdb.com`) with strict 3.5s timeout
+     * 5. Loaded matchday teams + cached adjacent-day teams (never stalls search)
+     */
+    suspend fun searchTeams(
+        query: String,
+        currentLeagues: List<LeagueGroup> = emptyList()
+    ): List<TeamSearchResult> = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) return@withContext emptyList()
+
+        val encodedPersian = URLEncoder.encode(cleanQuery, "UTF-8")
+        val englishQuery = WorldTeamDirectory.resolveEnglishQuery(cleanQuery)
+        val encodedEnglish = URLEncoder.encode(englishQuery, "UTF-8")
+        val directoryMatches = WorldTeamDirectory.search(cleanQuery, limit = 18)
+
+        val localCurrent = currentLeagues.flatMap { lg ->
+            lg.matches.flatMap { m ->
+                listOf(
+                    TeamSearchResult(m.host, lg.title, lg.sport),
+                    TeamSearchResult(m.guest, lg.title, lg.sport)
+                )
+            }
+        }
+
+        if (cleanQuery.length < 2) {
+            return@withContext mergeAndRankTeamSearchResults(
+                cleanQuery = cleanQuery,
+                englishQuery = englishQuery,
+                groups = listOf(localCurrent, directoryMatches)
+            )
+        }
+
+        coroutineScope {
+            val espnDeferred = async {
+                withTimeoutOrNull(3_500L) {
+                    runCatching {
+                        val raw = executeGet(
+                            "https://site.web.api.espn.com/apis/common/v3/search?region=us&lang=en&query=$encodedEnglish&limit=12&mode=prefix&type=team"
+                        )
+                        parseEspnTeamSearchJson(raw, cleanQuery)
+                    }.getOrDefault(emptyList())
+                }.orEmpty()
+            }
+            val varzesh3Deferred = async {
+                withTimeoutOrNull(3_500L) {
+                    runCatching {
+                        val raw = executeGet("https://search-api.varzesh3.ir/v1.0/query?q=$encodedPersian")
+                        parseVarzesh3TeamSearchJson(raw)
+                    }.getOrDefault(emptyList())
+                }.orEmpty()
+            }
+            val sportsDbDeferred = async {
+                withTimeoutOrNull(3_500L) {
+                    runCatching {
+                        val raw = executeGet("https://www.thesportsdb.com/api/v1/json/3/searchteams.php?t=$encodedEnglish")
+                        parseTheSportsDbTeamSearchJson(raw, cleanQuery)
+                    }.getOrDefault(emptyList())
+                }.orEmpty()
+            }
+            val adjacentDaysDeferred = async {
+                val now = System.currentTimeMillis()
+                if (cachedAdjacentDayTeams.isNotEmpty() && now - cachedAdjacentDayFetchedAtMs < 10 * 60_000L) {
+                    return@async cachedAdjacentDayTeams
+                }
+                withTimeoutOrNull(2_500L) {
+                    val harvested = linkedMapOf<String, TeamSearchResult>()
+                    listOf("yesterday", "tomorrow").forEach { daySlug ->
+                        runCatching {
+                            val raw = executeGet("https://web-api.varzesh3.ir/v2.0/livescore/$daySlug")
+                            val dayLeagues = parseVarzesh3LiveScoresJson(raw, effectiveNowMs())
+                            dayLeagues.forEach { lg ->
+                                lg.matches.forEach { m ->
+                                    listOf(m.host, m.guest).forEach { t ->
+                                        val key = WorldTeamDirectory.canonicalKey(t.name)
+                                        if (key.isNotBlank() && !harvested.containsKey(key)) {
+                                            harvested[key] = TeamSearchResult(t, lg.title, lg.sport)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val list = harvested.values.toList()
+                    if (list.isNotEmpty()) {
+                        cachedAdjacentDayTeams = list
+                        cachedAdjacentDayFetchedAtMs = now
+                    }
+                    list
+                }.orEmpty()
+            }
+
+            val remoteEspn = espnDeferred.await()
+            val remoteV3 = varzesh3Deferred.await()
+            val remoteSportsDb = sportsDbDeferred.await()
+            val adjacentTeams = adjacentDaysDeferred.await()
+
+            val normQ = WorldTeamDirectory.normalize(cleanQuery)
+            val normEngQ = WorldTeamDirectory.normalize(englishQuery)
+
+            val localFiltered = (localCurrent + adjacentTeams).filter { item ->
+                val normName = WorldTeamDirectory.normalize(item.team.name)
+                val normLeague = WorldTeamDirectory.normalize(item.leagueTitle)
+                normName.contains(normQ) ||
+                    normLeague.contains(normQ) ||
+                    (normEngQ.isNotBlank() && normName.contains(normEngQ)) ||
+                    WorldTeamDirectory.areTeamNamesEquivalent(item.team.name, cleanQuery)
+            }
+
+            mergeAndRankTeamSearchResults(
+                cleanQuery = cleanQuery,
+                englishQuery = englishQuery,
+                groups = listOf(localFiltered, directoryMatches, remoteV3, remoteEspn, remoteSportsDb)
+            )
+        }
+    }
+
+    private fun mergeAndRankTeamSearchResults(
+        cleanQuery: String,
+        englishQuery: String,
+        groups: List<List<TeamSearchResult>>
+    ): List<TeamSearchResult> {
+        val normQ = WorldTeamDirectory.normalize(cleanQuery)
+        val normEngQ = WorldTeamDirectory.normalize(englishQuery)
+        val merged = linkedMapOf<String, TeamSearchResult>()
+
+        groups.forEach { list ->
+            list.forEach { candidate ->
+                val name = candidate.team.name.trim()
+                if (name.length < 2) return@forEach
+                val key = WorldTeamDirectory.canonicalKey(name)
+                if (key.isBlank()) return@forEach
+                val existing = merged[key]
+                if (existing == null) {
+                    merged[key] = candidate
+                } else {
+                    val bestLogo = existing.team.logoUrl.ifBlank { candidate.team.logoUrl }
+                    val bestLeague = existing.leagueTitle.ifBlank { candidate.leagueTitle }
+                    merged[key] = existing.copy(
+                        team = existing.team.copy(logoUrl = bestLogo),
+                        leagueTitle = bestLeague
+                    )
+                }
+            }
+        }
+
+        return merged.values
+            .sortedWith(
+                compareByDescending<TeamSearchResult> {
+                    val k = WorldTeamDirectory.normalize(it.team.name)
+                    k == normQ || k == normEngQ || WorldTeamDirectory.areTeamNamesEquivalent(it.team.name, cleanQuery)
+                }.thenByDescending {
+                    val k = WorldTeamDirectory.normalize(it.team.name)
+                    k.startsWith(normQ) || (normEngQ.isNotBlank() && k.startsWith(normEngQ))
+                }.thenByDescending {
+                    it.team.logoUrl.isNotBlank()
+                }
+            )
+            .take(24)
+    }
+
+    private fun parseEspnTeamSearchJson(raw: String, originalQuery: String): List<TeamSearchResult> {
+        if (raw.isBlank()) return emptyList()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val items = root.optJSONArray("items") ?: return emptyList()
+        val hasPersianQuery = originalQuery.any { it in '\u0600'..'\u06FF' }
+        val results = mutableListOf<TeamSearchResult>()
+
+        for (i in 0 until minOf(items.length(), 15)) {
+            val obj = items.optJSONObject(i) ?: continue
+            val enName = obj.optString("displayName")
+                .ifBlank { obj.optString("name") }
+                .trim()
+            if (enName.length < 2 || enName.equals("null", ignoreCase = true)) continue
+
+            val imageObj = obj.optJSONObject("image")
+            val sources = imageObj?.optJSONArray("sources")
+            var logoUrl = ""
+            if (sources != null && sources.length() > 0) {
+                logoUrl = sources.optJSONObject(0)?.optString("url").orEmpty().trim()
+            }
+            if (logoUrl.isBlank()) {
+                logoUrl = obj.optString("logo").trim()
+            }
+            if (logoUrl.startsWith("http://")) {
+                logoUrl = logoUrl.replace("http://", "https://")
+            }
+
+            val leagueRaw = obj.optString("league")
+                .ifBlank { obj.optString("sport") }
+                .trim()
+            val sportStr = obj.optString("sport").lowercase(Locale.ROOT)
+            val sportId = when {
+                sportStr.contains("basketball") -> 2
+                sportStr.contains("volleyball") -> 3
+                else -> 1
+            }
+
+            val directoryMatch = WorldTeamDirectory.findEntryByName(enName)
+            val displayName = when {
+                directoryMatch != null && hasPersianQuery -> directoryMatch.persianName
+                else -> enName
+            }
+            val leagueTitle = directoryMatch?.leagueTitle?.ifBlank { leagueRaw } ?: leagueRaw
+
+            results.add(
+                TeamSearchResult(
+                    team = TeamInfo(name = displayName, logoUrl = logoUrl.ifBlank { directoryMatch?.logoUrl.orEmpty() }),
+                    leagueTitle = leagueTitle,
+                    sport = sportId
+                )
+            )
+        }
+        return results
+    }
+
+    private fun parseVarzesh3TeamSearchJson(raw: String): List<TeamSearchResult> {
+        if (raw.isBlank()) return emptyList()
+        val parsed = runCatching { JSONTokener(raw).nextValue() }.getOrNull() ?: return emptyList()
+        val results = mutableListOf<TeamSearchResult>()
+
+        fun extractFromArray(arr: JSONArray?, assumeTeam: Boolean) {
+            if (arr == null) return
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val typeStr = listOf(
+                    obj.optString("type"),
+                    obj.optString("entityType"),
+                    obj.optString("kind"),
+                    obj.optString("category")
+                ).joinToString(" ").lowercase(Locale.ROOT)
+                val link = obj.optString("link").ifBlank { obj.optString("url") }.lowercase(Locale.ROOT)
+                val looksLikeTeam = assumeTeam ||
+                    typeStr.contains("team") ||
+                    typeStr.contains("club") ||
+                    link.contains("/team/") ||
+                    link.contains("/football/team")
+                if (!looksLikeTeam) continue
+
+                val name = listOf(
+                    obj.optString("title"),
+                    obj.optString("name"),
+                    obj.optString("persianName"),
+                    obj.optString("shortName")
+                ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.trim().orEmpty()
+                if (name.length < 2) continue
+
+                val rawLogo = listOf(
+                    obj.optString("logo"),
+                    obj.optString("image"),
+                    obj.optString("picture"),
+                    obj.optString("badge"),
+                    obj.optString("icon")
+                ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }.orEmpty()
+                val logoUrl = if (rawLogo.isNotBlank()) {
+                    normalizeRemoteImageUrl(rawLogo, "https://match-cdn.varzesh3.ir")
+                } else ""
+                val league = listOf(
+                    obj.optString("league"),
+                    obj.optString("leagueTitle"),
+                    obj.optString("country"),
+                    obj.optString("subtitle")
+                ).firstOrNull { it.isNotBlank() && !it.equals("null", ignoreCase = true) }?.trim().orEmpty()
+                val sport = obj.optInt("sport", 1)
+                results.add(TeamSearchResult(TeamInfo(name = name, logoUrl = logoUrl), league, sport))
+            }
+        }
+
+        when (parsed) {
+            is JSONArray -> extractFromArray(parsed, assumeTeam = false)
+            is JSONObject -> {
+                extractFromArray(parsed.optJSONArray("teams"), assumeTeam = true)
+                extractFromArray(parsed.optJSONArray("clubs"), assumeTeam = true)
+                extractFromArray(parsed.optJSONArray("items"), assumeTeam = false)
+                extractFromArray(parsed.optJSONArray("results"), assumeTeam = false)
+                extractFromArray(parsed.optJSONArray("data"), assumeTeam = false)
+                parsed.optJSONObject("data")?.let { dataObj ->
+                    extractFromArray(dataObj.optJSONArray("teams"), assumeTeam = true)
+                    extractFromArray(dataObj.optJSONArray("clubs"), assumeTeam = true)
+                    extractFromArray(dataObj.optJSONArray("items"), assumeTeam = false)
+                }
+            }
+        }
+        return results
+    }
+
+    private fun parseTheSportsDbTeamSearchJson(raw: String, originalQuery: String): List<TeamSearchResult> {
+        if (raw.isBlank()) return emptyList()
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+        val arr = root.optJSONArray("teams") ?: return emptyList()
+        val hasPersianQuery = originalQuery.any { it in '\u0600'..'\u06FF' }
+        val results = mutableListOf<TeamSearchResult>()
+        for (i in 0 until minOf(arr.length(), 15)) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val enName = obj.optString("strTeam").trim()
+            if (enName.isBlank() || enName.equals("null", ignoreCase = true)) continue
+            val badgeRaw = obj.optString("strBadge")
+                .ifBlank { obj.optString("strTeamBadge") }
+                .ifBlank { obj.optString("strLogo") }
+                .trim()
+            val logoUrl = if (badgeRaw.startsWith("http")) badgeRaw.replace("http://", "https://") else ""
+            val league = obj.optString("strLeague")
+                .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                .orEmpty()
+            val sportStr = obj.optString("strSport").lowercase(Locale.ROOT)
+            val sportId = when {
+                sportStr.contains("basketball") -> 2
+                sportStr.contains("volleyball") -> 3
+                else -> 1
+            }
+            val directoryMatch = WorldTeamDirectory.findEntryByName(enName)
+            val displayName = when {
+                directoryMatch != null && hasPersianQuery -> directoryMatch.persianName
+                hasPersianQuery && i == 0 && enName.equals(WorldTeamDirectory.resolveEnglishQuery(originalQuery), ignoreCase = true) ->
+                    originalQuery.trim()
+                else -> enName
+            }
+            results.add(
+                TeamSearchResult(
+                    team = TeamInfo(name = displayName, logoUrl = logoUrl.ifBlank { directoryMatch?.logoUrl.orEmpty() }),
+                    leagueTitle = directoryMatch?.leagueTitle?.ifBlank { league } ?: league,
+                    sport = sportId
+                )
+            )
+        }
+        return results
+    }
+
     suspend fun fetchVarzesh3Events(matchId: String): List<MatchEvent> = withContext(Dispatchers.IO) {
         val raw = executeGet("https://web-api.varzesh3.ir/v2.0/livescore/football/matches/$matchId/events")
         val array = JSONArray(raw)
@@ -1266,13 +1629,19 @@ class SportsRepository {
         accept: String = "application/json, text/plain, */*",
         preferIrHost: Boolean = true
     ): String {
-        val hosts = if (preferIrHost) {
+        val defaultHosts = if (preferIrHost) {
             listOf("https://www.aparatsport.ir", "https://www.aparatsport.com")
         } else {
             listOf("https://www.aparatsport.com", "https://www.aparatsport.ir")
         }
+        val sticky = preferredAparatHost
+        val hosts = if (sticky != null && sticky in defaultHosts) {
+            listOf(sticky) + defaultHosts.filterNot { it == sticky }
+        } else {
+            defaultHosts
+        }
         var lastError: Throwable? = null
-        for (host in hosts) {
+        for ((index, host) in hosts.withIndex()) {
             val url = "$host$pathAndQuery"
             val request = Request.Builder()
                 .url(url)
@@ -1282,8 +1651,9 @@ class SportsRepository {
                 .header("Origin", host)
                 .header("Accept-Language", "fa-IR,fa;q=0.9,en-US;q=0.8,en;q=0.7")
                 .build()
+            val httpClient = if (index < hosts.lastIndex) fastFailoverClient else client
             try {
-                val body = executeRequest(request)
+                val body = executeRequest(request, httpClient)
                 val trimmed = body.trimStart()
                 if (accept.contains("json", ignoreCase = true) &&
                     trimmed.isNotEmpty() &&
@@ -1297,6 +1667,7 @@ class SportsRepository {
                     lastError = IllegalStateException("پاسخ خالی از $host")
                     continue
                 }
+                preferredAparatHost = host
                 return body
             } catch (e: Throwable) {
                 lastError = e
@@ -1325,8 +1696,8 @@ class SportsRepository {
         return executeRequest(builder.build())
     }
 
-    private fun executeRequest(request: Request): String {
-        client.newCall(request).execute().use { response ->
+    private fun executeRequest(request: Request, httpClient: OkHttpClient = client): String {
+        httpClient.newCall(request).execute().use { response ->
             response.header("Date")?.let { dateHeader ->
                 parseHttpDateHeaderMs(dateHeader)?.let { serverMs ->
                     lastServerNowMs = serverMs

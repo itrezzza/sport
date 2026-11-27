@@ -34,23 +34,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -78,7 +71,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.BroadcastFilter
+import com.example.data.model.BroadcastMatchTelemetry
 import com.example.data.model.BroadcastSource
+import com.example.data.model.MatchSummary
 import com.example.data.model.MergedBroadcastGame
 import com.example.data.network.SportsRepository
 import com.example.ui.components.BroadcastPlayerController
@@ -110,9 +105,10 @@ fun BroadcastScreen(
     onSearchChange: (String) -> Unit,
     onRefreshPrograms: () -> Unit,
     modifier: Modifier = Modifier,
-    playerController: BroadcastPlayerController? = null
+    playerController: BroadcastPlayerController? = null,
+    broadcastTelemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry(),
+    onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null
 ) {
-    var searchOpen by rememberSaveable { mutableStateOf(broadcastState.searchQuery.isNotBlank()) }
     val query = broadcastState.searchQuery.trim()
     val filteredGames = remember(broadcastState.mergedGames, broadcastState.filter, query) {
         broadcastState.mergedGames.filter { game ->
@@ -222,7 +218,10 @@ fun BroadcastScreen(
                                         onToggleFullscreen = onToggleFullscreen,
                                         onClosePlayer = onClosePlayer,
                                         onPlayerError = onPlayerError,
-                                        controller = playerController
+                                        controller = playerController,
+                                        telemetry = broadcastTelemetry,
+                                        onOpenMatchDetail = onOpenMatchDetail,
+                                        enablePremierLeagueBroadcastHud = true
                                     )
                                 } else {
                                     FeaturedMatchSlider(
@@ -232,22 +231,6 @@ fun BroadcastScreen(
                                     )
                                 }
                             }
-                            BroadcastFeedHeader(
-                                broadcastState = broadcastState,
-                                itemCount = filteredGames.size,
-                                searchOpen = searchOpen,
-                                onToggleSearch = {
-                                    if (searchOpen) {
-                                        onSearchChange("")
-                                        searchOpen = false
-                                    } else {
-                                        searchOpen = true
-                                    }
-                                },
-                                onFilterChange = onFilterChange,
-                                onSearchChange = onSearchChange,
-                                onRefreshPrograms = onRefreshPrograms
-                            )
                         }
                         Column(
                             modifier = Modifier.weight(1f),
@@ -296,7 +279,10 @@ fun BroadcastScreen(
                                 onClosePlayer = onClosePlayer,
                                 onPlayerError = onPlayerError,
                                 modifier = Modifier.padding(horizontal = 16.dp),
-                                controller = playerController
+                                controller = playerController,
+                                telemetry = broadcastTelemetry,
+                                onOpenMatchDetail = onOpenMatchDetail,
+                                enablePremierLeagueBroadcastHud = true
                             )
                         } else {
                             FeaturedMatchSlider(
@@ -305,27 +291,6 @@ fun BroadcastScreen(
                                 onGameClick = onMergedGameClick
                             )
                         }
-                    }
-                }
-
-                item(key = "program_header") {
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        BroadcastFeedHeader(
-                            broadcastState = broadcastState,
-                            itemCount = filteredGames.size,
-                            searchOpen = searchOpen,
-                            onToggleSearch = {
-                                if (searchOpen) {
-                                    onSearchChange("")
-                                    searchOpen = false
-                                } else {
-                                    searchOpen = true
-                                }
-                            },
-                            onFilterChange = onFilterChange,
-                            onSearchChange = onSearchChange,
-                            onRefreshPrograms = onRefreshPrograms
-                        )
                     }
                 }
 
@@ -456,97 +421,6 @@ fun BroadcastScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun BroadcastFeedHeader(
-    broadcastState: BroadcastUiState,
-    itemCount: Int,
-    searchOpen: Boolean,
-    onToggleSearch: () -> Unit,
-    onFilterChange: (BroadcastFilter) -> Unit,
-    onSearchChange: (String) -> Unit,
-    onRefreshPrograms: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onRefreshPrograms)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "به‌روزرسانی پخش‌ها",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = SportsRepository.toPersianDigits(itemCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = onToggleSearch,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("broadcast_toggle_search")
-                ) {
-                    Icon(
-                        imageVector = if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = if (searchOpen) "بستن جستجو" else "جستجو",
-                        tint = if (searchOpen) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = searchOpen || broadcastState.searchQuery.isNotEmpty(),
-            enter = expandVertically(tween(220)) + fadeIn(tween(200)),
-            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
-        ) {
-            OutlinedTextField(
-                value = broadcastState.searchQuery,
-                onValueChange = onSearchChange,
-                singleLine = true,
-                placeholder = { Text("جستجوی مسابقه یا تیم…", style = MaterialTheme.typography.bodySmall) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-                trailingIcon = if (broadcastState.searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "پاک کردن", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                } else null,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("broadcast_search_input")
-            )
         }
     }
 }

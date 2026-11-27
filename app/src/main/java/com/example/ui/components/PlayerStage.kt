@@ -4,15 +4,23 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +36,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +44,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +57,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
@@ -84,7 +95,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -96,6 +110,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.toRect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -109,6 +124,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.VideoSize
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -118,7 +134,10 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
+import com.example.data.model.BroadcastMatchTelemetry
+import com.example.data.model.BroadcastPlayerCardData
 import com.example.data.model.HlsTrackOption
+import com.example.data.model.MatchSummary
 import com.example.data.model.StreamQuality
 import com.example.data.network.SportsRepository
 import com.example.ui.theme.ElectricLime
@@ -185,6 +204,9 @@ class BroadcastPlayerController(
     var resizeMode by mutableStateOf(PlayerResizeMode.FIT)
     var seekFeedbackLabel by mutableStateOf<String?>(null)
     var hudInteractionTick by mutableIntStateOf(0)
+    var videoWidth by mutableIntStateOf(0)
+    var videoHeight by mutableIntStateOf(0)
+    var videoBoundsInWindow by mutableStateOf<Rect?>(null)
 
     fun prepareAndPlayStream(url: String) {
         activeStreamUrl = url
@@ -222,6 +244,8 @@ class BroadcastPlayerController(
         isPlaying = false
         isBuffering = false
         playbackError = null
+        videoWidth = 0
+        videoHeight = 0
     }
 
     fun retry() {
@@ -391,6 +415,13 @@ fun rememberBroadcastPlayerController(
                 controller.hlsTracks = if (options.size > 2) options else emptyList()
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize != VideoSize.UNKNOWN && videoSize.width > 0 && videoSize.height > 0) {
+                    controller.videoWidth = videoSize.width
+                    controller.videoHeight = videoSize.height
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 controller.isBuffering = false
                 controller.isPlaying = false
@@ -529,7 +560,10 @@ fun BroadcastPlayerStage(
     controller: BroadcastPlayerController? = null,
     isChatOpen: Boolean = false,
     onToggleChat: (() -> Unit)? = null,
-    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null
+    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null,
+    telemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry(),
+    onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null,
+    enablePremierLeagueBroadcastHud: Boolean = false
 ) {
     val playerController = controller ?: rememberBroadcastPlayerController(
         streamUrl = streamUrl,
@@ -549,134 +583,25 @@ fun BroadcastPlayerStage(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut()
     ) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("broadcast_player_stage"),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-            tonalElevation = 2.dp
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            LiveBeaconLottie(size = 13.dp)
-                            Text(
-                                text = sourceLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                                modifier = Modifier.testTag("player_keep_screen_on_badge")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.BrightnessHigh,
-                                        contentDescription = "صفحه در حین پخش روشن می‌ماند",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Text(
-                                        text = "صفحه روشن",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = programTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (onToggleChat != null) {
-                            Surface(
-                                shape = RoundedCornerShape(99.dp),
-                                color = if (isChatOpen) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .clickable { onToggleChat() }
-                                    .testTag("player_header_chat_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Forum,
-                                        contentDescription = "گفتگوی زنده",
-                                        tint = if (isChatOpen) MaterialTheme.colorScheme.onPrimary
-                                        else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "گفتگو",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isChatOpen) MaterialTheme.colorScheme.onPrimary
-                                        else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-
-                        IconButton(
-                            onClick = onClosePlayer,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("player_close_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "بستن پخش‌کننده",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
+        if (enablePremierLeagueBroadcastHud) {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("broadcast_player_stage"),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MidnightBg,
+                    border = BorderStroke(0.8.dp, PlBroadcastBrightPurple.copy(alpha = 0.50f)),
+                    tonalElevation = 0.dp
                 ) {
                     Box(
-                        modifier = Modifier
-                            .widthIn(max = 480.dp)
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MidnightBg),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         when {
@@ -689,7 +614,14 @@ fun BroadcastPlayerStage(
                                     onToggleFullscreen = { onToggleFullscreen(true) },
                                     isChatOpen = isChatOpen,
                                     onToggleChat = onToggleChat,
-                                    chatOverlayContent = chatOverlayContent
+                                    chatOverlayContent = chatOverlayContent,
+                                    telemetry = telemetry,
+                                    qualities = qualities,
+                                    activeQualityIndex = activeQualityIndex,
+                                    onSelectQuality = onSelectQuality,
+                                    onOpenMatchDetail = onOpenMatchDetail,
+                                    onClosePlayer = onClosePlayer,
+                                    enablePremierLeagueBroadcastHud = true
                                 )
                             }
 
@@ -702,7 +634,7 @@ fun BroadcastPlayerStage(
                                     Icon(
                                         imageVector = Icons.Rounded.Fullscreen,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = PlBroadcastBrightPurple,
                                         modifier = Modifier.size(30.dp)
                                     )
                                     Text(
@@ -722,7 +654,7 @@ fun BroadcastPlayerStage(
                                 ) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(32.dp),
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = PlBroadcastBrightPurple,
                                         strokeWidth = 3.dp
                                     )
                                     Text(
@@ -732,80 +664,295 @@ fun BroadcastPlayerStage(
                                         textAlign = TextAlign.Center
                                     )
                                 }
+                                IconButton(
+                                    onClick = onClosePlayer,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("player_close_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "بستن پخش‌کننده",
+                                        tint = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
                             }
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = playerStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                if (qualities.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+            }
+        } else {
+            Surface(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("broadcast_player_stage"),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        qualities.forEachIndexed { index, q ->
-                            FilterChip(
-                                selected = index == activeQualityIndex,
-                                onClick = { onSelectQuality(index) },
-                                label = { Text(q.label, style = MaterialTheme.typography.labelMedium) },
-                                leadingIcon = if (index == activeQualityIndex) {
-                                    {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                LiveBeaconLottie(size = 13.dp)
+                                Text(
+                                    text = sourceLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                    border = BorderStroke(
+                                        0.6.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                    ),
+                                    modifier = Modifier.testTag("player_keep_screen_on_badge")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                            imageVector = Icons.Rounded.BrightnessHigh,
+                                            contentDescription = "صفحه در حین پخش روشن می‌ماند",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = "صفحه روشن",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1
                                         )
                                     }
-                                } else null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                modifier = Modifier.testTag("quality_chip_$index")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = programTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-                }
 
-                if (playerController.hlsTracks.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (onToggleChat != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = if (isChatOpen) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .clickable { onToggleChat() }
+                                        .testTag("player_header_chat_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Forum,
+                                            contentDescription = "گفتگوی زنده",
+                                            tint = if (isChatOpen) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "گفتگو",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isChatOpen) MaterialTheme.colorScheme.onPrimary
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(
+                                onClick = onClosePlayer,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("player_close_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "بستن پخش‌کننده",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.HighQuality,
-                            contentDescription = "کیفیت تصویر",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        playerController.hlsTracks.forEach { option ->
-                            FilterChip(
-                                selected = option.id == playerController.selectedTrackId,
-                                onClick = { playerController.applyHlsTrackSelection(option) },
-                                label = {
-                                    Text(
-                                        text = option.label,
-                                        fontFamily = VazirmatnFontFamily,
-                                        style = MaterialTheme.typography.labelSmall
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 560.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MidnightBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                !streamUrl.isNullOrBlank() && !isFullscreen -> {
+                                    ProVideoSurfaceWithHud(
+                                        controller = playerController,
+                                        keepScreenOn = keepScreenAwake,
+                                        isFullscreen = false,
+                                        programTitle = programTitle,
+                                        onToggleFullscreen = { onToggleFullscreen(true) },
+                                        isChatOpen = isChatOpen,
+                                        onToggleChat = onToggleChat,
+                                        chatOverlayContent = chatOverlayContent,
+                                        telemetry = telemetry,
+                                        qualities = qualities,
+                                        activeQualityIndex = activeQualityIndex,
+                                        onSelectQuality = onSelectQuality,
+                                        onOpenMatchDetail = onOpenMatchDetail,
+                                        enablePremierLeagueBroadcastHud = false
                                     )
-                                },
-                                modifier = Modifier.testTag("hls_track_${option.id}")
+                                }
+
+                                isFullscreen -> {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(16.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Fullscreen,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                        Text(
+                                            text = "در حال پخش در حالت تمام‌صفحه",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFFD5E0F5),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(20.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(32.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            strokeWidth = 3.dp
+                                        )
+                                        Text(
+                                            text = playerStatus,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFFD5E0F5),
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = playerStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (qualities.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            qualities.forEachIndexed { index, q ->
+                                FilterChip(
+                                    selected = index == activeQualityIndex,
+                                    onClick = { onSelectQuality(index) },
+                                    label = { Text(q.label, style = MaterialTheme.typography.labelMedium) },
+                                    leadingIcon = if (index == activeQualityIndex) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("quality_chip_$index")
+                                )
+                            }
+                        }
+                    }
+
+                    if (playerController.hlsTracks.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.HighQuality,
+                                contentDescription = "کیفیت تصویر",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
+                            playerController.hlsTracks.forEach { option ->
+                                FilterChip(
+                                    selected = option.id == playerController.selectedTrackId,
+                                    onClick = { playerController.applyHlsTrackSelection(option) },
+                                    label = {
+                                        Text(
+                                            text = option.label,
+                                            fontFamily = VazirmatnFontFamily,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(),
+                                    modifier = Modifier.testTag("hls_track_${option.id}")
+                                )
+                            }
                         }
                     }
                 }
@@ -823,7 +970,13 @@ fun FullscreenBroadcastPlayerOverlay(
     modifier: Modifier = Modifier,
     isChatOpen: Boolean = false,
     onToggleChat: (() -> Unit)? = null,
-    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null
+    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null,
+    telemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry(),
+    qualities: List<StreamQuality> = emptyList(),
+    activeQualityIndex: Int = 0,
+    onSelectQuality: ((Int) -> Unit)? = null,
+    onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null,
+    enablePremierLeagueBroadcastHud: Boolean = true
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -868,7 +1021,13 @@ fun FullscreenBroadcastPlayerOverlay(
             },
             isChatOpen = isChatOpen,
             onToggleChat = onToggleChat,
-            chatOverlayContent = chatOverlayContent
+            chatOverlayContent = chatOverlayContent,
+            telemetry = telemetry,
+            qualities = qualities,
+            activeQualityIndex = activeQualityIndex,
+            onSelectQuality = onSelectQuality,
+            onOpenMatchDetail = onOpenMatchDetail,
+            enablePremierLeagueBroadcastHud = enablePremierLeagueBroadcastHud
         )
     }
 }
@@ -883,13 +1042,194 @@ private fun ProVideoSurfaceWithHud(
     onToggleFullscreen: () -> Unit,
     isChatOpen: Boolean = false,
     onToggleChat: (() -> Unit)? = null,
-    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null
+    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null,
+    telemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry(),
+    qualities: List<StreamQuality> = emptyList(),
+    activeQualityIndex: Int = 0,
+    onSelectQuality: ((Int) -> Unit)? = null,
+    onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null,
+    onClosePlayer: (() -> Unit)? = null,
+    enablePremierLeagueBroadcastHud: Boolean = false
 ) {
+    val context = LocalContext.current
+    val pipAvailable = remember(context) { isPipSupported(context) }
+    val onEnterPipAction: (() -> Unit)? = remember(context, controller, pipAvailable) {
+        if (pipAvailable) {
+            { enterBroadcastPipMode(context, controller) }
+        } else {
+            null
+        }
+    }
     val isSeekable = controller.isSeekable
     val playbackError = controller.playbackError
     val controlsVisible = controller.controlsVisible
     val isBuffering = controller.isBuffering
     val isPlaying = controller.isPlaying
+
+    // Collapsible right-side Match Info Panel (Landscape/Fullscreen)
+    var isInfoPanelOpen by remember(telemetry.match?.id, isFullscreen) {
+        mutableStateOf(false)
+    }
+
+    // Animated Lower-Third Player Info Card (Bottom-Left in Landscape)
+    var activePlayerCard by remember(telemetry.match?.id) {
+        mutableStateOf<BroadcastPlayerCardData?>(null)
+    }
+    LaunchedEffect(activePlayerCard) {
+        if (activePlayerCard != null) {
+            delay(6000L)
+            activePlayerCard = null
+        }
+    }
+
+    // Animated Real Goal Notification Banner (detects real live score increments and matches ONLY the new goal's event)
+    var goalBanner by remember(telemetry.match?.id) {
+        mutableStateOf<BroadcastGoalBannerData?>(null)
+    }
+    var lastObservedHostGoals by remember(telemetry.match?.id) {
+        mutableStateOf(telemetry.match?.goals?.host)
+    }
+    var lastObservedGuestGoals by remember(telemetry.match?.id) {
+        mutableStateOf(telemetry.match?.goals?.guest)
+    }
+    var seenGoalEventKeys by remember(telemetry.match?.id) {
+        mutableStateOf(
+            telemetry.events
+                .filter { it.eventType == 1 }
+                .map { stableGoalEventKey(it) }
+                .toSet()
+        )
+    }
+    var hasSeededGoalEvents by remember(telemetry.match?.id) {
+        mutableStateOf(telemetry.events.isNotEmpty() || !telemetry.isLoadingDetails)
+    }
+    var pendingGoalHostScore by remember(telemetry.match?.id) { mutableStateOf<Int?>(null) }
+    var pendingGoalGuestScore by remember(telemetry.match?.id) { mutableStateOf<Int?>(null) }
+    var pendingGoalSide by remember(telemetry.match?.id) { mutableStateOf<Int?>(null) }
+
+    fun showScorerPlayerCard(
+        match: com.example.data.model.MatchSummary,
+        goalEvent: com.example.data.model.MatchEvent,
+        hostScored: Boolean
+    ) {
+        if (goalEvent.strikerName.isBlank()) return
+        val scoringTeam = if (hostScored) match.host else match.guest
+        val lineup = if (hostScored) telemetry.detailInfo?.hostLineup else telemetry.detailInfo?.guestLineup
+        val matched = (lineup?.starters.orEmpty() + lineup?.bench.orEmpty())
+            .firstOrNull { it.name.contains(goalEvent.strikerName, ignoreCase = true) }
+        activePlayerCard = BroadcastPlayerCardData(
+            playerName = matched?.name ?: goalEvent.strikerName,
+            shirtNumber = matched?.shirtNumber.orEmpty(),
+            positionLabel = "گلزن · دقیقهٔ ${SportsRepository.toPersianDigits(goalEvent.time)}′",
+            teamName = scoringTeam.name,
+            teamLogoUrl = scoringTeam.logoUrl,
+            portraitUrl = matched?.portraitUrl.orEmpty()
+        )
+    }
+
+    LaunchedEffect(telemetry.match?.id, telemetry.match?.goals?.host, telemetry.match?.goals?.guest) {
+        val m = telemetry.match ?: return@LaunchedEffect
+        val curH = m.goals?.host
+        val curG = m.goals?.guest
+        val prevH = lastObservedHostGoals
+        val prevG = lastObservedGuestGoals
+        if (curH != null && curG != null && prevH != null && prevG != null) {
+            val hostScored = curH > prevH
+            val guestScored = curG > prevG
+            if (hostScored || guestScored) {
+                val scoringSide = if (hostScored) 0 else 1
+                val scoringTeam = if (hostScored) m.host else m.guest
+                val matchedGoalEvent = resolveNewGoalEventForScore(
+                    events = telemetry.events,
+                    hostGoals = curH,
+                    guestGoals = curG,
+                    scoringSide = scoringSide,
+                    seenGoalKeys = seenGoalEventKeys
+                )
+                goalBanner = BroadcastGoalBannerData(
+                    scoringTeamName = scoringTeam.name,
+                    scoringTeamLogoUrl = scoringTeam.logoUrl,
+                    hostAbbr = resolveBroadcastTeamAbbr(m.host.name),
+                    guestAbbr = resolveBroadcastTeamAbbr(m.guest.name),
+                    hostGoals = curH,
+                    guestGoals = curG,
+                    scorerName = matchedGoalEvent?.strikerName.orEmpty(),
+                    minuteLabel = matchedGoalEvent?.time
+                        ?.takeIf { it.isNotBlank() && it != "—" }
+                        ?.let { "${SportsRepository.toPersianDigits(it)}′" }
+                        ?: m.liveTime
+                )
+                if (matchedGoalEvent != null) {
+                    seenGoalEventKeys = seenGoalEventKeys + stableGoalEventKey(matchedGoalEvent)
+                    pendingGoalHostScore = null
+                    pendingGoalGuestScore = null
+                    pendingGoalSide = null
+                    showScorerPlayerCard(m, matchedGoalEvent, hostScored)
+                } else {
+                    // Wait for the fresh event feed instead of showing the previous goalscorer
+                    pendingGoalHostScore = curH
+                    pendingGoalGuestScore = curG
+                    pendingGoalSide = scoringSide
+                }
+            }
+        }
+        lastObservedHostGoals = curH
+        lastObservedGuestGoals = curG
+    }
+
+    LaunchedEffect(telemetry.match?.id, telemetry.events, telemetry.isLoadingDetails) {
+        val m = telemetry.match ?: return@LaunchedEffect
+        val pH = pendingGoalHostScore
+        val pG = pendingGoalGuestScore
+        val pSide = pendingGoalSide
+
+        if (pH != null && pG != null && pSide != null) {
+            val matchedGoalEvent = resolveNewGoalEventForScore(
+                events = telemetry.events,
+                hostGoals = pH,
+                guestGoals = pG,
+                scoringSide = pSide,
+                seenGoalKeys = seenGoalEventKeys
+            )
+            if (matchedGoalEvent != null) {
+                seenGoalEventKeys = seenGoalEventKeys + stableGoalEventKey(matchedGoalEvent)
+                pendingGoalHostScore = null
+                pendingGoalGuestScore = null
+                pendingGoalSide = null
+                val hostScored = pSide == 0
+                val scoringTeam = if (hostScored) m.host else m.guest
+                val minuteText = matchedGoalEvent.time
+                    .takeIf { it.isNotBlank() && it != "—" }
+                    ?.let { "${SportsRepository.toPersianDigits(it)}′" }
+                    ?: m.liveTime
+                if (matchedGoalEvent.strikerName.isNotBlank()) {
+                    goalBanner = BroadcastGoalBannerData(
+                        scoringTeamName = scoringTeam.name,
+                        scoringTeamLogoUrl = scoringTeam.logoUrl,
+                        hostAbbr = resolveBroadcastTeamAbbr(m.host.name),
+                        guestAbbr = resolveBroadcastTeamAbbr(m.guest.name),
+                        hostGoals = pH,
+                        guestGoals = pG,
+                        scorerName = matchedGoalEvent.strikerName,
+                        minuteLabel = minuteText
+                    )
+                    showScorerPlayerCard(m, matchedGoalEvent, hostScored)
+                }
+            }
+        } else if (!hasSeededGoalEvents && (telemetry.events.isNotEmpty() || !telemetry.isLoadingDetails)) {
+            seenGoalEventKeys = seenGoalEventKeys + telemetry.events
+                .filter { it.eventType == 1 }
+                .map { stableGoalEventKey(it) }
+            hasSeededGoalEvents = true
+        }
+    }
+
+    LaunchedEffect(goalBanner) {
+        if (goalBanner != null) {
+            delay(5200L)
+            goalBanner = null
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -897,7 +1237,7 @@ private fun ProVideoSurfaceWithHud(
             .pointerInput(isSeekable) {
                 detectTapGestures(
                     onTap = {
-                        if (isFullscreen && controller.showFullscreenQualityMenu) {
+                        if (controller.showFullscreenQualityMenu) {
                             controller.showFullscreenQualityMenu = false
                         } else {
                             controller.controlsVisible = !controller.controlsVisible
@@ -925,8 +1265,116 @@ private fun ProVideoSurfaceWithHud(
             useController = false,
             keepScreenOn = keepScreenOn,
             resizeMode = controller.resizeMode.resizeMode,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coordinates ->
+                    val rect = coordinates.boundsInWindow().toAndroidRectF().toRect()
+                    if (rect.width() > 0 && rect.height() > 0 && controller.videoBoundsInWindow != rect) {
+                        controller.videoBoundsInWindow = rect
+                    }
+                }
         )
+
+        // Premier League TV Broadcast Always-On Overlay Layer (non-blocking, physical LTR corners)
+        if (enablePremierLeagueBroadcastHud && playbackError == null) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (isFullscreen) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
+                ) {
+                    // Top-Left: Official Premier League Scoreboard Bug
+                    BroadcastScoreboardOverlay(
+                        telemetry = telemetry,
+                        programTitle = programTitle,
+                        isLiveStream = controller.isLiveStream,
+                        compact = !isFullscreen,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(
+                                start = if (isFullscreen) 14.dp else 8.dp,
+                                top = if (isFullscreen) 10.dp else 7.dp
+                            )
+                    )
+
+                    // Top-Right: LIVE + beIN SPORTS Broadcast Channel Watermark
+                    BroadcastChannelBug(
+                        isLive = controller.isLiveStream,
+                        compact = !isFullscreen,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(
+                                end = if (isFullscreen) 14.dp else 8.dp,
+                                top = if (isFullscreen) 10.dp else 7.dp
+                            )
+                    )
+
+                    // Top-Center: Animated Goal Notification Banner
+                    BroadcastGoalNotificationBanner(
+                        banner = goalBanner,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = if (isFullscreen) 52.dp else 40.dp)
+                    )
+
+                    // Landscape / Fullscreen Bottom-Left: Animated Lower-Third Player Info Card
+                    if (isFullscreen) {
+                        BroadcastPlayerLowerThirdOverlay(
+                            playerCard = activePlayerCard,
+                            onDismiss = { activePlayerCard = null },
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(
+                                    start = 14.dp,
+                                    bottom = if (controlsVisible) 66.dp else 18.dp
+                                )
+                        )
+                    }
+
+                    // Landscape / Fullscreen Right-Side: Collapsible Semi-Transparent Dark Match Info Panel
+                    if (isFullscreen && telemetry.match != null) {
+                        AnimatedVisibility(
+                            visible = isInfoPanelOpen,
+                            enter = slideInHorizontally(
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioLowBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                initialOffsetX = { it }
+                            ) + fadeIn(tween(200)),
+                            exit = slideOutHorizontally(
+                                animationSpec = tween(180),
+                                targetOffsetX = { it }
+                            ) + fadeOut(tween(150)),
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(
+                                    top = 48.dp,
+                                    bottom = if (controlsVisible) 64.dp else 16.dp,
+                                    end = 12.dp
+                                )
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                BroadcastMatchInfoPanel(
+                                    telemetry = telemetry,
+                                    isOverlayMode = true,
+                                    onSelectPlayer = { card -> activePlayerCard = card },
+                                    onOpenFullDetails = if (onOpenMatchDetail != null) {
+                                        { m, l, s ->
+                                            isInfoPanelOpen = false
+                                            onToggleFullscreen()
+                                            onOpenMatchDetail(m, l, s)
+                                        }
+                                    } else null,
+                                    onClosePanel = { isInfoPanelOpen = false },
+                                    modifier = Modifier.width(274.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         AnimatedVisibility(
             visible = controller.seekFeedbackLabel != null,
@@ -1003,201 +1451,40 @@ private fun ProVideoSurfaceWithHud(
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (controlsVisible) 0.30f else 0.12f))
-            ) {
-                AnimatedVisibility(
-                    visible = controlsVisible,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.TopCenter)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
-                                )
-                            )
-                            .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            if (controller.isLiveStream) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (controller.isAtLiveEdge) LiveCrimson else MidnightBg.copy(alpha = 0.78f),
-                                    border = if (!controller.isAtLiveEdge) {
-                                        BorderStroke(1.dp, LiveCrimson)
-                                    } else null,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = !controller.isAtLiveEdge) {
-                                            controller.jumpToLiveEdge()
-                                        }
-                                        .testTag("player_live_edge_badge")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        LiveBeaconLottie(size = 12.dp)
-                                        Text(
-                                            text = if (controller.isAtLiveEdge) "پخش زنده" else "بازگشت به زنده",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                            }
-                            if (isFullscreen) {
-                                Text(
-                                    text = programTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (isFullscreen && controller.hlsTracks.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(99.dp),
-                                    color = Color.Black.copy(alpha = 0.56f),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .clickable {
-                                            controller.showFullscreenQualityMenu = !controller.showFullscreenQualityMenu
-                                            controller.hudInteractionTick += 1
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.HighQuality,
-                                            contentDescription = "انتخاب کیفیت",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = controller.hlsTracks.firstOrNull { it.id == controller.selectedTrackId }?.label ?: "کیفیت",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (onToggleChat != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(99.dp),
-                                    color = if (isChatOpen) MaterialTheme.colorScheme.primary
-                                    else Color.Black.copy(alpha = 0.56f),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .clickable {
-                                            controller.hudInteractionTick += 1
-                                            onToggleChat()
-                                        }
-                                        .testTag("player_chat_toggle_button")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Forum,
-                                            contentDescription = "گفتگوی زنده",
-                                            tint = if (isChatOpen) MaterialTheme.colorScheme.onPrimary else Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = if (isFullscreen) "گفتگوی زنده" else "چت",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isChatOpen) MaterialTheme.colorScheme.onPrimary else Color.White
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(99.dp),
-                                color = Color.Black.copy(alpha = 0.56f),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .clickable { controller.cycleResizeMode() }
-                                    .testTag("player_resize_mode_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AspectRatio,
-                                        contentDescription = "تغییر نسبت تصویر",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = controller.resizeMode.labelFa,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
+            if (enablePremierLeagueBroadcastHud) {
                 Box(
-                    modifier = Modifier.align(Alignment.Center),
-                    contentAlignment = Alignment.Center
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = if (controlsVisible) 0.20f else 0.08f))
                 ) {
-                    if (isBuffering) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.68f)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier
-                                    .padding(12.dp)
-                                    .size(32.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 3.dp
-                            )
-                        }
-                    } else if (controlsVisible) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp)
-                        ) {
-                            if (isSeekable) {
+                    // Subtle center spinner when buffering; optional ±10s seek chips only when stream is seekable
+                    Box(
+                        modifier = Modifier.align(Alignment.Center),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isBuffering) {
+                            Surface(
+                                shape = CircleShape,
+                                color = PlBroadcastDeepPlum.copy(alpha = 0.82f),
+                                border = BorderStroke(1.dp, PlBroadcastBrightPurple.copy(alpha = 0.55f))
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .padding(12.dp)
+                                        .size(30.dp),
+                                    color = PlBroadcastBrightPurple,
+                                    strokeWidth = 3.dp
+                                )
+                            }
+                        } else if (controlsVisible && isSeekable) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(26.dp)
+                            ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.58f)
+                                    color = PlBroadcastControlBarBg,
+                                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f))
                                 ) {
                                     IconButton(
                                         onClick = { controller.seekRelative(-10_000L) },
@@ -1213,32 +1500,10 @@ private fun ProVideoSurfaceWithHud(
                                         )
                                     }
                                 }
-                            }
-
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                                shadowElevation = 6.dp
-                            ) {
-                                IconButton(
-                                    onClick = { controller.togglePlayPause() },
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .testTag("player_play_pause_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                        contentDescription = if (isPlaying) "توقف پخش" else "ادامه پخش",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(32.dp)
-                                    )
-                                }
-                            }
-
-                            if (isSeekable) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.58f)
+                                    color = PlBroadcastControlBarBg,
+                                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f))
                                 ) {
                                     IconButton(
                                         onClick = { controller.seekRelative(10_000L) },
@@ -1257,137 +1522,693 @@ private fun ProVideoSurfaceWithHud(
                             }
                         }
                     }
-                }
 
-                if (isFullscreen && controller.showFullscreenQualityMenu && controller.hlsTracks.isNotEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(top = 56.dp, end = 16.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MidnightSurface.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, MidnightBorder)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            controller.hlsTracks.forEach { option ->
-                                val selected = option.id == controller.selectedTrackId
+                    // Settings / Quality & Aspect Ratio Popover (anchored cleanly above the bottom-right settings icon)
+                    if (controller.showFullscreenQualityMenu) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
+                            ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            controller.applyHlsTrackSelection(option)
-                                            controller.showFullscreenQualityMenu = false
-                                        }
+                                        .align(Alignment.BottomEnd)
+                                        .padding(
+                                            end = if (isFullscreen) 16.dp else 10.dp,
+                                            bottom = if (isFullscreen) 64.dp else 56.dp
+                                        )
+                                        .widthIn(min = 186.dp, max = 232.dp)
+                                        .testTag("player_settings_popover"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xF2140A1C),
+                                    border = BorderStroke(1.dp, PlBroadcastBrightPurple.copy(alpha = 0.55f)),
+                                    shadowElevation = 10.dp
                                 ) {
-                                    Text(
-                                        text = option.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                    )
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Column(
+                                            modifier = Modifier
+                                                .heightIn(max = if (isFullscreen) 280.dp else 136.dp)
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (qualities.isNotEmpty() && onSelectQuality != null) {
+                                                Text(
+                                                    text = "کیفیت سرور",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFD8B4FE),
+                                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                                )
+                                                qualities.forEachIndexed { idx, quality ->
+                                                    val selected = idx == activeQualityIndex
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (selected) PlBroadcastBrightPurple.copy(alpha = 0.28f) else Color.Transparent,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable {
+                                                                onSelectQuality(idx)
+                                                                controller.showFullscreenQualityMenu = false
+                                                                controller.hudInteractionTick += 1
+                                                            }
+                                                            .testTag("quality_chip_$idx")
+                                                    ) {
+                                                        Text(
+                                                            text = quality.label,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal,
+                                                            color = Color.White,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            if (controller.hlsTracks.isNotEmpty()) {
+                                                Text(
+                                                    text = "کیفیت تصویر",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFFD8B4FE),
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                                controller.hlsTracks.forEach { option ->
+                                                    val selected = option.id == controller.selectedTrackId
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (selected) PlBroadcastBrightPurple.copy(alpha = 0.28f) else Color.Transparent,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable {
+                                                                controller.applyHlsTrackSelection(option)
+                                                                controller.showFullscreenQualityMenu = false
+                                                            }
+                                                            .testTag("hls_track_${option.id}")
+                                                    ) {
+                                                        Text(
+                                                            text = option.label,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Normal,
+                                                            color = Color.White,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Text(
+                                                text = "نسبت تصویر",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFD8B4FE),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                PlayerResizeMode.entries.forEach { mode ->
+                                                    val selected = controller.resizeMode == mode
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (selected) PlBroadcastBrightPurple else Color.White.copy(alpha = 0.08f),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable {
+                                                                controller.resizeMode = mode
+                                                                controller.showFullscreenQualityMenu = false
+                                                                controller.hudInteractionTick += 1
+                                                            }
+                                                    ) {
+                                                        Text(
+                                                            text = mode.labelFa,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                            color = Color.White,
+                                                            textAlign = TextAlign.Center,
+                                                            maxLines = 1,
+                                                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                AnimatedVisibility(
-                    visible = controlsVisible,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f))
-                                )
-                            )
-                            .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    // Bottom Auto-Hiding Premier League Broadcast Controls Bar + Compact Aspect Pill
+                    AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 2 },
+                        exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 2 },
+                        modifier = Modifier.align(Alignment.BottomCenter)
                     ) {
-                        if (isSeekable && controller.durationMs > 0L) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                Slider(
-                                    value = (controller.positionMs.toFloat() / controller.durationMs.toFloat()).coerceIn(0f, 1f),
-                                    onValueChange = { fraction ->
-                                        controller.hudInteractionTick += 1
-                                        controller.exoPlayer.seekTo((fraction * controller.durationMs).toLong())
-                                    },
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.28f)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(28.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.70f))
+                                    )
                                 )
-                            }
-                        }
+                                .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
+                                .padding(
+                                    horizontal = if (isFullscreen) 14.dp else 8.dp,
+                                    vertical = if (isFullscreen) 10.dp else 7.dp
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (onToggleChat != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(99.dp),
+                                            color = if (isChatOpen) PlBroadcastBrightPurple else PlBroadcastControlBarBg,
+                                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
+                                            modifier = Modifier
+                                                .padding(end = 6.dp)
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .clickable {
+                                                    controller.hudInteractionTick += 1
+                                                    onToggleChat()
+                                                }
+                                                .testTag("player_chat_toggle_button")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Forum,
+                                                    contentDescription = "گفتگوی زنده",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = "چت",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                    }
 
+                                    Surface(
+                                        shape = RoundedCornerShape(99.dp),
+                                        color = PlBroadcastControlBarBg,
+                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .clickable { controller.cycleResizeMode() }
+                                            .testTag("player_resize_mode_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AspectRatio,
+                                                contentDescription = "تغییر نسبت تصویر",
+                                                tint = Color.White.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = controller.resizeMode.labelFa,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.92f)
+                                            )
+                                        }
+                                    }
+
+                                    if (!isFullscreen && onClosePlayer != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(99.dp),
+                                            color = PlBroadcastControlBarBg,
+                                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
+                                            modifier = Modifier
+                                                .padding(start = 6.dp)
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .clickable { onClosePlayer() }
+                                                .testTag("player_close_button")
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "بستن پخش‌کننده",
+                                                    tint = Color.White.copy(alpha = 0.92f),
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            PremierLeaguePlayerControlsBar(
+                                controller = controller,
+                                isFullscreen = isFullscreen,
+                                showInfoPanelToggle = isFullscreen && telemetry.match != null,
+                                isInfoPanelOpen = isInfoPanelOpen,
+                                onToggleInfoPanel = {
+                                    isInfoPanelOpen = !isInfoPanelOpen
+                                    controller.hudInteractionTick += 1
+                                },
+                                onToggleSettings = {
+                                    controller.showFullscreenQualityMenu = !controller.showFullscreenQualityMenu
+                                    controller.hudInteractionTick += 1
+                                },
+                                onToggleFullscreen = onToggleFullscreen,
+                                onEnterPip = onEnterPipAction
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = if (controlsVisible) 0.30f else 0.12f))
+                ) {
+                    AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
+                                    )
+                                )
+                                .then(if (isFullscreen) Modifier.statusBarsPadding() else Modifier)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                if (controller.isLiveStream) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (controller.isAtLiveEdge) LiveCrimson else MidnightBg.copy(alpha = 0.78f),
+                                        border = if (!controller.isAtLiveEdge) {
+                                            BorderStroke(1.dp, LiveCrimson)
+                                        } else null,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(enabled = !controller.isAtLiveEdge) {
+                                                controller.jumpToLiveEdge()
+                                            }
+                                            .testTag("player_live_edge_badge")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            LiveBeaconLottie(size = 12.dp)
+                                            Text(
+                                                text = if (controller.isAtLiveEdge) "پخش زنده" else "بازگشت به زنده",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                                if (isFullscreen) {
+                                    Text(
+                                        text = programTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                IconButton(
-                                    onClick = { controller.toggleMute() },
+                                if (isFullscreen && controller.hlsTracks.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(99.dp),
+                                        color = Color.Black.copy(alpha = 0.56f),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .clickable {
+                                                controller.showFullscreenQualityMenu = !controller.showFullscreenQualityMenu
+                                                controller.hudInteractionTick += 1
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.HighQuality,
+                                                contentDescription = "انتخاب کیفیت",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = controller.hlsTracks.firstOrNull { it.id == controller.selectedTrackId }?.label ?: "کیفیت",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (onToggleChat != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(99.dp),
+                                        color = if (isChatOpen) MaterialTheme.colorScheme.primary
+                                        else Color.Black.copy(alpha = 0.56f),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .clickable {
+                                                controller.hudInteractionTick += 1
+                                                onToggleChat()
+                                            }
+                                            .testTag("player_chat_toggle_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Forum,
+                                                contentDescription = "گفتگوی زنده",
+                                                tint = if (isChatOpen) MaterialTheme.colorScheme.onPrimary else Color.White,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = if (isFullscreen) "گفتگوی زنده" else "چت",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isChatOpen) MaterialTheme.colorScheme.onPrimary else Color.White
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = Color.Black.copy(alpha = 0.56f),
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("player_mute_button")
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .clickable { controller.cycleResizeMode() }
+                                        .testTag("player_resize_mode_button")
                                 ) {
-                                    Icon(
-                                        imageVector = if (controller.isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                                        contentDescription = if (controller.isMuted) "وصل صدا" else "قطع صدا",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AspectRatio,
+                                            contentDescription = "تغییر نسبت تصویر",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = controller.resizeMode.labelFa,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier.align(Alignment.Center),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isBuffering) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.68f)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier
+                                        .padding(12.dp)
+                                        .size(32.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = 3.dp
+                                )
+                            }
+                        } else if (controlsVisible) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                if (isSeekable) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.58f)
+                                    ) {
+                                        IconButton(
+                                            onClick = { controller.seekRelative(-10_000L) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("player_replay_10s_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Replay10,
+                                                contentDescription = "۱۰ ثانیه عقب",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                                    shadowElevation = 6.dp
+                                ) {
+                                    IconButton(
+                                        onClick = { controller.togglePlayPause() },
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .testTag("player_play_pause_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = if (isPlaying) "توقف پخش" else "ادامه پخش",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                }
+
+                                if (isSeekable) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.Black.copy(alpha = 0.58f)
+                                    ) {
+                                        IconButton(
+                                            onClick = { controller.seekRelative(10_000L) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("player_forward_10s_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Forward10,
+                                                contentDescription = "۱۰ ثانیه جلو",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (isFullscreen && controller.showFullscreenQualityMenu && controller.hlsTracks.isNotEmpty()) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .padding(top = 56.dp, end = 16.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MidnightSurface.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, MidnightBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                controller.hlsTracks.forEach { option ->
+                                    val selected = option.id == controller.selectedTrackId
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                controller.applyHlsTrackSelection(option)
+                                                controller.showFullscreenQualityMenu = false
+                                            }
+                                    ) {
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f))
+                                    )
+                                )
+                                .then(if (isFullscreen) Modifier.navigationBarsPadding() else Modifier)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (isSeekable && controller.durationMs > 0L) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Slider(
+                                        value = (controller.positionMs.toFloat() / controller.durationMs.toFloat()).coerceIn(0f, 1f),
+                                        onValueChange = { fraction ->
+                                            controller.hudInteractionTick += 1
+                                            controller.exoPlayer.seekTo((fraction * controller.durationMs).toLong())
+                                        },
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = MaterialTheme.colorScheme.primary,
+                                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(28.dp)
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { controller.toggleMute() },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("player_mute_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (controller.isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                                            contentDescription = if (controller.isMuted) "وصل صدا" else "قطع صدا",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+
+                                    val timeDisplay = if (isSeekable && controller.durationMs > 0L) {
+                                        "${formatPlayerDuration(controller.positionMs)} / ${formatPlayerDuration(controller.durationMs)}"
+                                    } else if (controller.isLiveStream) {
+                                        "زنده · کیفیت ${controller.hlsTracks.firstOrNull { it.id == controller.selectedTrackId }?.label ?: "خودکار"}"
+                                    } else {
+                                        formatPlayerDuration(controller.positionMs)
+                                    }
+                                    Text(
+                                        text = timeDisplay,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        maxLines = 1
                                     )
                                 }
 
-                                val timeDisplay = if (isSeekable && controller.durationMs > 0L) {
-                                    "${formatPlayerDuration(controller.positionMs)} / ${formatPlayerDuration(controller.durationMs)}"
-                                } else if (controller.isLiveStream) {
-                                    "زنده · کیفیت ${controller.hlsTracks.firstOrNull { it.id == controller.selectedTrackId }?.label ?: "خودکار"}"
-                                } else {
-                                    formatPlayerDuration(controller.positionMs)
-                                }
-                                Text(
-                                    text = timeDisplay,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    maxLines = 1
-                                )
-                            }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (onEnterPipAction != null) {
+                                        IconButton(
+                                            onClick = onEnterPipAction,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("player_pip_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PictureInPictureAlt,
+                                                contentDescription = "تصویر در تصویر",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
 
-                            IconButton(
-                                onClick = onToggleFullscreen,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag(if (isFullscreen) "exit_fullscreen_button" else "player_fullscreen_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                                    contentDescription = stringResource(
-                                        if (isFullscreen) R.string.cd_exit_fullscreen else R.string.cd_fullscreen
-                                    ),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                    IconButton(
+                                        onClick = onToggleFullscreen,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag(if (isFullscreen) "exit_fullscreen_button" else "player_fullscreen_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                            contentDescription = stringResource(
+                                                if (isFullscreen) R.string.cd_exit_fullscreen else R.string.cd_fullscreen
+                                            ),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
