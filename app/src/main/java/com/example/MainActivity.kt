@@ -77,6 +77,7 @@ import com.example.ui.screens.MatchDetailModal
 import com.example.ui.screens.NewsReaderModal
 import com.example.ui.screens.NewsScreen
 import com.example.ui.screens.PlayerProfileSheet
+import com.example.ui.screens.SarzarbStoryScreen
 import com.example.ui.screens.ScoresScreen
 import com.example.ui.screens.TeamProfileSheet
 import com.example.ui.theme.KhateBaziTheme
@@ -260,9 +261,10 @@ private fun KhateBaziMainContent(viewModel: SportsViewModel) {
             viewModel.detail.map { it.isOpen },
             viewModel.broadcast.map { it.isFullscreen },
             viewModel.news.map { it.selectedArticle != null },
+            viewModel.storyState.map { it.isScreenOpen },
             viewModel.selectedTeamProfile.map { it != null },
             viewModel.selectedPlayerProfile.map { it != null }
-        ) { a, b, c, d, e -> a || b || c || d || e }
+        ) { flags -> flags.any { it } }
     }.collectAsStateWithLifecycle(initialValue = false)
 
     if (currentTab != AppTab.BROADCAST && !hasAnyOverlayOpen && !isInPipMode) {
@@ -508,10 +510,19 @@ private fun TabScreenHost(
 
         AppTab.NEWS -> {
             val news by viewModel.news.collectAsStateWithLifecycle()
+            val storyState by viewModel.storyState.collectAsStateWithLifecycle()
             NewsScreen(
                 newsState = news,
-                onRefreshClick = viewModel::loadNews,
-                onArticleClick = viewModel::openNewsArticle
+                onRefreshClick = {
+                    viewModel.loadNews()
+                    viewModel.refreshStories()
+                },
+                onArticleClick = viewModel::openNewsArticle,
+                storyState = storyState,
+                onOpenStory = { storyId -> viewModel.openSarzarbScreen(storyId) },
+                onRetryStories = viewModel::refreshStories,
+                onSelectStoryChip = viewModel::selectStoryChip,
+                onLoadMoreStories = viewModel::loadMoreStories
             )
         }
 
@@ -616,6 +627,23 @@ private fun OverlaysHost(
                 articleBody = news.articleBody,
                 isLoadingBody = news.isLoadingArticleBody,
                 onClose = viewModel::closeNewsArticle
+            )
+        }
+    }
+
+    val storyState by viewModel.storyState.collectAsStateWithLifecycle()
+    AnimatedVisibility(
+        visible = storyState.isScreenOpen,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(150))
+    ) {
+        if (storyState.isScreenOpen) {
+            SarzarbStoryScreen(
+                storyState = storyState,
+                onClose = viewModel::closeSarzarbScreen,
+                onRetry = { viewModel.loadStoryFeed(isRefresh = false) },
+                onLoadMore = viewModel::loadMoreStories,
+                onStoryViewed = viewModel::markStorySeen
             )
         }
     }

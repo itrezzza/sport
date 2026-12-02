@@ -305,10 +305,8 @@ class ExampleRobolectricTest {
         assertTrue((windowFlagsWhilePlaying and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0)
 
         composeTestRule.onNodeWithTag("player_keep_screen_on_badge").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("player_resize_mode_button").assertIsDisplayed()
-        composeTestRule.onNodeWithText("تناسب").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("player_resize_mode_button").performClick()
-        composeTestRule.onNodeWithText("بزرگ‌نمایی").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("player_resize_mode_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("بزرگ‌نمایی").assertDoesNotExist()
 
         // Closing the player releases FLAG_KEEP_SCREEN_ON cleanly
         composeTestRule.onNodeWithTag("player_close_button").performClick()

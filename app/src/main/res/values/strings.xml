@@ -23,4 +23,22 @@
     <string name="splash_error_timeout_desc">پاسخ‌گویی سرور بیش از حد معمول طول کشید. لطفاً اتصال خود را بررسی کرده و مجدداً تلاش کنید.</string>
     <string name="splash_retry">تلاش مجدد</string>
     <string name="splash_continue_offline">ورود در حالت آفلاین</string>
+    <string name="story_section_title">استوری</string>
+    <string name="sarzarb_title">سرضرب</string>
+    <string name="sarzarb_subtitle">استوری‌های فوری و کوتاه فوتبال</string>
+    <string name="story_view_all">مشاهده همه</string>
+    <string name="story_chip_all">همه</string>
+    <string name="story_retry_filters">تلاش مجدد فیلترها</string>
+    <string name="story_empty_short">هنوز استوری جدیدی در دسترس نیست.</string>
+    <string name="story_empty_full">در حال حاضر استوری‌ای برای نمایش پیدا نشد.</string>
+    <string name="story_end_of_feed">پایان استوری‌ها</string>
+    <string name="story_paused_badge">متوقف</string>
+    <string name="story_read_more">بیشتر</string>
+    <string name="story_read_less">بستن متن</string>
+    <string name="cd_open_sarzarb">نمایش استوری</string>
+    <string name="cd_story_video">استوری ویدئویی</string>
+    <string name="cd_play_story_video">پخش ویدئوی استوری</string>
+    <string name="cd_stop_story_video">توقف ویدئوی استوری</string>
+    <string name="cd_story_mute">بی‌صدا کردن ویدئو</string>
+    <string name="cd_story_unmute">پخش صدای ویدئو</string>
 </resources>

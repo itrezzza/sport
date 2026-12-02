@@ -9,6 +9,7 @@ import com.example.data.model.MatchSummary
 import com.example.data.model.TeamInfo
 import com.example.data.model.WorldTeamDirectory
 import com.example.data.network.SportsRepository
+import com.example.data.network.StoryRepository
 import com.example.ui.components.resolveNewGoalEventForScore
 import com.example.ui.components.stableGoalEventKey
 import org.junit.Assert.assertEquals
@@ -291,5 +292,43 @@ class ExampleUnitTest {
         assertTrue("Expected op=102 (4.08s)", content.contains("\"op\":102"))
         assertTrue("Expected embedded base64 beIN logo", content.contains("\"id\":\"bein_logo\"") && content.contains("data:image/png;base64,"))
         assertTrue("Expected #1c1c1c background solid", content.contains("\"sc\":\"#1c1c1c\""))
+    }
+
+    @Test
+    fun storyNextPageUrlValidationEnforcesHttpsAndAllowedDomain() {
+        assertEquals(
+            "https://football360.ir/api/story/feed/?offset=10&limit=10",
+            StoryRepository.validateStoryNextPageUrl("https://football360.ir/api/story/feed/?offset=10&limit=10")
+        )
+        assertEquals(
+            "https://api.football360.ir/api/story/feed/?offset=20&limit=10",
+            StoryRepository.validateStoryNextPageUrl("https://api.football360.ir/api/story/feed/?offset=20&limit=10")
+        )
+        assertEquals(
+            "https://football360.ir/api/story/feed/?offset=30&limit=10",
+            StoryRepository.validateStoryNextPageUrl("/api/story/feed/?offset=30&limit=10")
+        )
+        // Reject HTTP, untrusted domains, spoofed suffix domains, and protocol-relative URLs
+        assertNull(StoryRepository.validateStoryNextPageUrl("http://football360.ir/api/story/feed/?offset=10"))
+        assertNull(StoryRepository.validateStoryNextPageUrl("https://evil-football360.ir/api/story/feed/"))
+        assertNull(StoryRepository.validateStoryNextPageUrl("https://football360.ir.evil.com/api/story/feed/"))
+        assertNull(StoryRepository.validateStoryNextPageUrl("//football360.ir/api/story/feed/"))
+        assertNull(StoryRepository.validateStoryNextPageUrl("javascript:alert(1)"))
+    }
+
+    @Test
+    fun storyFeedUrlBuilderMergesChipQueryParamsCleanly() {
+        assertEquals(
+            "https://football360.ir/api/story/feed/?offset=0&limit=10",
+            StoryRepository.buildStoryFeedUrl(emptyMap())
+        )
+        val filtered = StoryRepository.buildStoryFeedUrl(
+            linkedMapOf("category" to "football", "tag" to "iran")
+        )
+        assertTrue(filtered.startsWith("https://football360.ir/api/story/feed/?"))
+        assertTrue(filtered.contains("offset=0"))
+        assertTrue(filtered.contains("limit=10"))
+        assertTrue(filtered.contains("category=football"))
+        assertTrue(filtered.contains("tag=iran"))
     }
 }

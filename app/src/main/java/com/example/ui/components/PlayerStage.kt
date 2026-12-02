@@ -48,7 +48,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forward10
@@ -201,7 +200,7 @@ class BroadcastPlayerController(
 
     var controlsVisible by mutableStateOf(true)
     var showFullscreenQualityMenu by mutableStateOf(false)
-    var resizeMode by mutableStateOf(PlayerResizeMode.FIT)
+    val resizeMode: PlayerResizeMode = PlayerResizeMode.FIT
     var seekFeedbackLabel by mutableStateOf<String?>(null)
     var hudInteractionTick by mutableIntStateOf(0)
     var videoWidth by mutableIntStateOf(0)
@@ -297,9 +296,7 @@ class BroadcastPlayerController(
     }
 
     fun cycleResizeMode() {
-        hudInteractionTick += 1
-        val entries = PlayerResizeMode.entries
-        resizeMode = entries[(resizeMode.ordinal + 1) % entries.size]
+        // Screen resize mode is locked to PlayerResizeMode.FIT (تناسب)
     }
 
     fun seekRelative(deltaMs: Long) {
@@ -1297,14 +1294,14 @@ private fun ProVideoSurfaceWithHud(
                             )
                     )
 
-                    // Top-Right: LIVE + beIN SPORTS Broadcast Channel Watermark
+                    // Top-Right: LIVE + beIN SPORTS Broadcast Channel Watermark (shifted ~1.5cm left in landscape)
                     BroadcastChannelBug(
                         isLive = controller.isLiveStream,
                         compact = !isFullscreen,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(
-                                end = if (isFullscreen) 14.dp else 8.dp,
+                                end = if (isFullscreen) 108.dp else 8.dp,
                                 top = if (isFullscreen) 10.dp else 7.dp
                             )
                     )
@@ -1620,42 +1617,13 @@ private fun ProVideoSurfaceWithHud(
                                                 }
                                             }
 
-                                            Text(
-                                                text = "نسبت تصویر",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFD8B4FE),
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                PlayerResizeMode.entries.forEach { mode ->
-                                                    val selected = controller.resizeMode == mode
-                                                    Surface(
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color = if (selected) PlBroadcastBrightPurple else Color.White.copy(alpha = 0.08f),
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .clickable {
-                                                                controller.resizeMode = mode
-                                                                controller.showFullscreenQualityMenu = false
-                                                                controller.hudInteractionTick += 1
-                                                            }
-                                                    ) {
-                                                        Text(
-                                                            text = mode.labelFa,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                                            color = Color.White,
-                                                            textAlign = TextAlign.Center,
-                                                            maxLines = 1,
-                                                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
-                                                        )
-                                                    }
-                                                }
+                                            if ((qualities.isEmpty() || onSelectQuality == null) && controller.hlsTracks.isEmpty()) {
+                                                Text(
+                                                    text = "کیفیت خودکار فعال است",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.8f),
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -1724,34 +1692,6 @@ private fun ProVideoSurfaceWithHud(
                                                     color = Color.White
                                                 )
                                             }
-                                        }
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(99.dp),
-                                        color = PlBroadcastControlBarBg,
-                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .clickable { controller.cycleResizeMode() }
-                                            .testTag("player_resize_mode_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.AspectRatio,
-                                                contentDescription = "تغییر نسبت تصویر",
-                                                tint = Color.White.copy(alpha = 0.9f),
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            Text(
-                                                text = controller.resizeMode.labelFa,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White.copy(alpha = 0.92f)
-                                            )
                                         }
                                     }
 
@@ -1938,33 +1878,6 @@ private fun ProVideoSurfaceWithHud(
                                                 color = if (isChatOpen) MaterialTheme.colorScheme.onPrimary else Color.White
                                             )
                                         }
-                                    }
-                                }
-
-                                Surface(
-                                    shape = RoundedCornerShape(99.dp),
-                                    color = Color.Black.copy(alpha = 0.56f),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .clickable { controller.cycleResizeMode() }
-                                        .testTag("player_resize_mode_button")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AspectRatio,
-                                            contentDescription = "تغییر نسبت تصویر",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = controller.resizeMode.labelFa,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White
-                                        )
                                     }
                                 }
                             }

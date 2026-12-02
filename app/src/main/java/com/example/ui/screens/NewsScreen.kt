@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.NewsArticle
+import com.example.data.model.StoryUiState
 import com.example.data.network.SportsRepository
 import com.example.ui.components.CinematicNewsHeroSlider
 import com.example.ui.components.EmptyCrestLottie
@@ -79,6 +80,11 @@ fun NewsScreen(
     newsState: NewsUiState,
     onRefreshClick: () -> Unit,
     onArticleClick: (NewsArticle) -> Unit,
+    storyState: StoryUiState = StoryUiState(),
+    onOpenStory: (String) -> Unit = {},
+    onRetryStories: () -> Unit = {},
+    onSelectStoryChip: (String?) -> Unit = {},
+    onLoadMoreStories: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val allArticles = newsState.articles
@@ -173,6 +179,16 @@ fun NewsScreen(
                             }
                         }
                     }
+
+                    item(key = "news_story_strip_fallback") {
+                        NewsStoryStripSection(
+                            storyState = storyState,
+                            onOpenStory = onOpenStory,
+                            onRetryStories = onRetryStories,
+                            onSelectChip = onSelectStoryChip,
+                            onLoadMoreStories = onLoadMoreStories
+                        )
+                    }
                 } else {
                     item(key = "news_hero_slider") {
                         StaggeredEntrance(index = 0) {
@@ -181,6 +197,16 @@ fun NewsScreen(
                                 onArticleClick = onArticleClick
                             )
                         }
+                    }
+
+                    item(key = "news_story_strip") {
+                        NewsStoryStripSection(
+                            storyState = storyState,
+                            onOpenStory = onOpenStory,
+                            onRetryStories = onRetryStories,
+                            onSelectChip = onSelectStoryChip,
+                            onLoadMoreStories = onLoadMoreStories
+                        )
                     }
 
                     val totalRemaining = feedArticles.size + if (leadFeatureArticle != null) 1 else 0

@@ -30,6 +30,7 @@ import com.example.data.model.PlayerMatchContribution
 import com.example.data.model.PlayerProfileData
 import com.example.data.model.ScoreFilter
 import com.example.data.model.SportCategory
+import com.example.data.model.StoryUiState
 import com.example.data.model.StreamQuality
 import com.example.data.model.TeamInfo
 import com.example.data.model.TeamProfileData
@@ -38,6 +39,7 @@ import com.example.data.model.WatchedMatch
 import com.example.data.model.WorldTeamDirectory
 import com.example.data.network.HttpStatusException
 import com.example.data.network.SportsRepository
+import com.example.data.network.StoryRepository
 import com.example.data.preferences.SettingsStore
 import com.example.notifications.MatchNotificationManager
 import kotlinx.coroutines.CompletableDeferred
@@ -160,6 +162,7 @@ data class AppStartupState(
 class SportsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SportsRepository()
+    private val storyRepository = StoryRepository()
     private val settingsStore = SettingsStore(application.applicationContext)
 
     private val _currentTab = MutableStateFlow(AppTab.BROADCAST)
@@ -192,6 +195,9 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private val _news = MutableStateFlow(NewsUiState())
     val news: StateFlow<NewsUiState> = _news.asStateFlow()
 
+    private val _storyState = MutableStateFlow(StoryUiState())
+    val storyState: StateFlow<StoryUiState> = _storyState.asStateFlow()
+
     private val _favoriteTeams = MutableStateFlow<List<FavoriteTeam>>(emptyList())
     val favoriteTeams: StateFlow<List<FavoriteTeam>> = _favoriteTeams.asStateFlow()
 
@@ -222,6 +228,9 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private var detailJob: Job? = null
     private var highlightJob: Job? = null
     private var newsJob: Job? = null
+    private var storyFeedJob: Job? = null
+    private var storyMoreJob: Job? = null
+    private var storyChipsJob: Job? = null
     private var articleBodyJob: Job? = null
     private var pollingJob: Job? = null
     private var teamSearchJob: Job? = null
@@ -375,6 +384,8 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 !_broadcast.value.isLoadingHighlights
             ) {
                 loadMatchHighlights()
+            } else if (tab == AppTab.NEWS) {
+                ensureStoriesLoaded()
             }
         }
     }
@@ -714,6 +725,300 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 selectedArticle = null,
                 articleBody = "",
                 isLoadingArticleBody = false
+            )
+        }
+    }
+
+    fun ensureStoriesLoaded() {
+        val current = _storyState.value
+        if (current.chips.isEmpty() && !current.isLoadingChips) {
+            loadStoryChips()
+        }
+        if (!current.hasLoadedOnce && !current.isLoading && !current.isRefreshing) {
+            loadStoryFeed(isRefresh = false)
+        }
+    }
+
+    fun loadStoryChips(force: Boolean = false) {
+        val current = _storyState.value
+        if (!force && (current.isLoadingChips || current.chips.isNotEmpty())) return
+        storyChipsJob?.cancel()
+        storyChipsJob = viewModelScope.launch {
+            _storyState.update { it.copy(isLoadingChips = true, chipsErrorMessage = null) }
+            runCatching {
+                storyRepository.fetchStoryChips()
+            }.onSuccess { chips ->
+                val selectedStillValid = _storyState.value.selectedChipId?.let { sel ->
+                    chips.any { it.id == sel }
+                } ?: true
+                _storyState.update {
+                    it.copy(
+                        chips = chips,
+                        selectedChipId = if (selectedStillValid) it.selectedChipId else null,
+                        isLoadingChips = false,
+                        chipsErrorMessage = null
+                    )
+                }
+                // If user is on «همه» and chips just arrived, merge all visible chips into «همه»
+                if (_storyState.value.selectedChipId == null && chips.any { it.queryParams.isNotEmpty() }) {
+                    loadStoryFeed(isRefresh = _storyState.value.items.isNotEmpty())
+                }
+            }.onFailure { err ->
+                _storyState.update {
+                    it.copy(
+                        isLoadingChips = false,
+                        chipsErrorMessage = err.message ?: "خطا در دریافت فیلترهای استوری."
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadStoryFeed(isRefresh: Boolean = false) {
+        storyFeedJob?.cancel()
+        storyMoreJob?.cancel()
+
+        val current = _storyState.value
+        val activeChipId = current.selectedChipId
+        val activeChip = activeChipId?.let { id ->
+            current.chips.firstOrNull { it.id == id }
+        }
+        val chipsSnapshot = current.chips
+
+        storyFeedJob = viewModelScope.launch {
+            _storyState.update {
+                it.copy(
+                    isLoading = !isRefresh,
+                    isRefreshing = isRefresh,
+                    isLoadingMore = false,
+                    errorMessage = if (isRefresh && it.items.isNotEmpty()) it.errorMessage else null,
+                    paginationErrorMessage = null
+                )
+            }
+
+            if (activeChipId == null) {
+                // «همه»: combine base feed + all active non-excluded chip feeds in parallel
+                val filteredChips = chipsSnapshot
+                    .filter { it.queryParams.isNotEmpty() }
+                    .distinctBy { it.queryParams }
+                    .take(8)
+
+                val (baseResult, chipPages) = kotlinx.coroutines.coroutineScope {
+                    val baseDeferred = async {
+                        runCatching {
+                            storyRepository.fetchStoryFeed(StoryRepository.STORY_FEED_BASE_URL)
+                        }
+                    }
+                    val chipDeferreds = filteredChips.map { chip ->
+                        async {
+                            val chipUrl = StoryRepository.buildStoryFeedUrl(chip.queryParams)
+                            runCatching {
+                                storyRepository.fetchStoryFeed(chipUrl)
+                            }.getOrNull()
+                        }
+                    }
+                    baseDeferred.await() to chipDeferreds.awaitAll().filterNotNull()
+                }
+
+                val basePage = baseResult.getOrNull()
+                if (basePage == null && chipPages.isEmpty()) {
+                    val exactError = baseResult.exceptionOrNull()?.message ?: "خطا در دریافت استوری‌ها."
+                    _storyState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasLoadedOnce = true,
+                            errorMessage = exactError
+                        )
+                    }
+                    if (isRefresh && _storyState.value.items.isNotEmpty()) {
+                        showToast(exactError)
+                    }
+                    return@launch
+                }
+
+                val mergedItems = interleaveAndDeduplicateStories(
+                    buildList {
+                        if (basePage != null && basePage.items.isNotEmpty()) add(basePage.items)
+                        chipPages.forEach { page ->
+                            if (page.items.isNotEmpty()) add(page.items)
+                        }
+                    }
+                )
+                val resolvedNextPage = basePage?.nextPage ?: chipPages.firstOrNull { it.nextPage != null }?.nextPage
+                val resolvedLiteMode = basePage?.liteMode ?: chipPages.firstOrNull { it.liteMode != null }?.liteMode
+
+                _storyState.update { state ->
+                    if (state.selectedChipId != null) return@update state
+                    state.copy(
+                        items = mergedItems,
+                        nextPageUrl = resolvedNextPage,
+                        liteMode = resolvedLiteMode,
+                        isLoading = false,
+                        isRefreshing = false,
+                        hasLoadedOnce = true,
+                        errorMessage = null,
+                        paginationErrorMessage = null
+                    )
+                }
+            } else {
+                val initialUrl = StoryRepository.buildStoryFeedUrl(activeChip?.queryParams.orEmpty())
+                runCatching {
+                    storyRepository.fetchStoryFeed(initialUrl)
+                }.onSuccess { page ->
+                    _storyState.update { state ->
+                        if (state.selectedChipId != activeChipId) return@update state
+                        state.copy(
+                            items = page.items,
+                            nextPageUrl = page.nextPage,
+                            liteMode = page.liteMode,
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasLoadedOnce = true,
+                            errorMessage = null,
+                            paginationErrorMessage = null
+                        )
+                    }
+                }.onFailure { err ->
+                    val exactError = err.message ?: "خطا در دریافت استوری‌ها."
+                    _storyState.update { state ->
+                        if (state.selectedChipId != activeChipId) return@update state
+                        state.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            hasLoadedOnce = true,
+                            errorMessage = exactError
+                        )
+                    }
+                    if (isRefresh && _storyState.value.items.isNotEmpty()) {
+                        showToast(exactError)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun interleaveAndDeduplicateStories(
+        buckets: List<List<com.example.data.model.StoryItem>>
+    ): List<com.example.data.model.StoryItem> {
+        if (buckets.isEmpty()) return emptyList()
+        val result = mutableListOf<com.example.data.model.StoryItem>()
+        val seenIds = mutableSetOf<String>()
+        val maxLen = buckets.maxOf { it.size }
+        for (idx in 0 until maxLen) {
+            for (bucket in buckets) {
+                val item = bucket.getOrNull(idx) ?: continue
+                if (seenIds.add(item.id)) {
+                    result.add(item)
+                }
+            }
+        }
+        return result
+    }
+
+    fun refreshStories() {
+        if (_storyState.value.chips.isEmpty() && !_storyState.value.isLoadingChips) {
+            loadStoryChips(force = true)
+        }
+        loadStoryFeed(isRefresh = true)
+    }
+
+    fun selectStoryChip(chipId: String?) {
+        val current = _storyState.value
+        if (current.selectedChipId == chipId && current.items.isNotEmpty() && !current.isLoading && current.errorMessage == null) {
+            return
+        }
+        storyFeedJob?.cancel()
+        storyMoreJob?.cancel()
+        _storyState.update {
+            it.copy(
+                selectedChipId = chipId,
+                items = emptyList(),
+                nextPageUrl = null,
+                errorMessage = null,
+                paginationErrorMessage = null,
+                hasLoadedOnce = false,
+                focusedStoryId = null
+            )
+        }
+        loadStoryFeed(isRefresh = false)
+    }
+
+    fun loadMoreStories() {
+        val current = _storyState.value
+        val nextUrl = current.nextPageUrl ?: return
+        if (current.isLoading || current.isRefreshing || current.isLoadingMore) return
+
+        val validatedUrl = StoryRepository.validateStoryNextPageUrl(nextUrl)
+        if (validatedUrl == null) {
+            _storyState.update {
+                it.copy(
+                    nextPageUrl = null,
+                    paginationErrorMessage = "آدرس صفحهٔ بعد نامعتبر بود و بارگذاری متوقف شد."
+                )
+            }
+            return
+        }
+
+        val activeChipSnapshot = current.selectedChipId
+        storyMoreJob?.cancel()
+        storyMoreJob = viewModelScope.launch {
+            _storyState.update { it.copy(isLoadingMore = true, paginationErrorMessage = null) }
+            runCatching {
+                storyRepository.fetchStoryFeed(validatedUrl)
+            }.onSuccess { page ->
+                _storyState.update { state ->
+                    if (state.selectedChipId != activeChipSnapshot) return@update state
+                    val existingIds = state.items.mapTo(mutableSetOf()) { it.id }
+                    val uniqueNew = page.items.filter { existingIds.add(it.id) }
+                    val resolvedNextPage = page.nextPage?.takeIf { it != validatedUrl }
+                    state.copy(
+                        items = state.items + uniqueNew,
+                        nextPageUrl = resolvedNextPage,
+                        liteMode = page.liteMode ?: state.liteMode,
+                        isLoadingMore = false,
+                        paginationErrorMessage = null
+                    )
+                }
+            }.onFailure { err ->
+                _storyState.update { state ->
+                    if (state.selectedChipId != activeChipSnapshot) return@update state
+                    state.copy(
+                        isLoadingMore = false,
+                        paginationErrorMessage = err.message ?: "خطا در دریافت صفحهٔ بعد استوری‌ها."
+                    )
+                }
+            }
+        }
+    }
+
+    fun openSarzarbScreen(focusedStoryId: String? = null) {
+        _storyState.update { state ->
+            state.copy(
+                isScreenOpen = true,
+                focusedStoryId = focusedStoryId,
+                seenStoryIds = if (focusedStoryId != null) {
+                    state.seenStoryIds + focusedStoryId
+                } else {
+                    state.seenStoryIds
+                }
+            )
+        }
+        ensureStoriesLoaded()
+    }
+
+    fun markStorySeen(storyId: String) {
+        if (storyId.isBlank()) return
+        _storyState.update { state ->
+            if (storyId in state.seenStoryIds) state else state.copy(seenStoryIds = state.seenStoryIds + storyId)
+        }
+    }
+
+    fun closeSarzarbScreen() {
+        _storyState.update {
+            it.copy(
+                isScreenOpen = false,
+                focusedStoryId = null
             )
         }
     }
