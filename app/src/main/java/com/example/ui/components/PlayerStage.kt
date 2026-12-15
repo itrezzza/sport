@@ -136,7 +136,11 @@ import com.example.R
 import com.example.data.model.BroadcastMatchTelemetry
 import com.example.data.model.BroadcastPlayerCardData
 import com.example.data.model.HlsTrackOption
+import com.example.data.model.MULTI_VIEW_PRIMARY_KEY
 import com.example.data.model.MatchSummary
+import com.example.data.model.MergedBroadcastGame
+import com.example.data.model.MultiViewLayoutMode
+import com.example.data.model.MultiViewSlot
 import com.example.data.model.StreamQuality
 import com.example.data.network.SportsRepository
 import com.example.ui.theme.ElectricLime
@@ -973,14 +977,35 @@ fun FullscreenBroadcastPlayerOverlay(
     activeQualityIndex: Int = 0,
     onSelectQuality: ((Int) -> Unit)? = null,
     onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null,
-    enablePremierLeagueBroadcastHud: Boolean = true
+    enablePremierLeagueBroadcastHud: Boolean = true,
+    activeProgramId: String? = null,
+    multiViewSlots: List<MultiViewSlot> = emptyList(),
+    multiViewLayoutMode: MultiViewLayoutMode = MultiViewLayoutMode.GRID,
+    multiViewAudioSlotKey: String = MULTI_VIEW_PRIMARY_KEY,
+    isMultiViewPickerOpen: Boolean = false,
+    mergedGames: List<MergedBroadcastGame> = emptyList(),
+    isLoadingPrograms: Boolean = false,
+    onOpenMultiViewPicker: (() -> Unit)? = null,
+    onCloseMultiViewPicker: () -> Unit = {},
+    onAddOrToggleMultiViewGame: (MergedBroadcastGame) -> Unit = {},
+    onRemoveMultiViewSlot: (String) -> Unit = {},
+    onRetryMultiViewSlot: (String) -> Unit = {},
+    onSwapMultiViewToPrimary: (String) -> Unit = {},
+    onSelectMultiViewAudioSlot: (String) -> Unit = {},
+    onToggleMultiViewLayout: () -> Unit = {},
+    onClearMultiView: () -> Unit = {},
+    onRefreshPrograms: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val view = LocalView.current
 
     BackHandler {
-        controller.showFullscreenQualityMenu = false
-        onExitFullscreen()
+        if (isMultiViewPickerOpen) {
+            onCloseMultiViewPicker()
+        } else {
+            controller.showFullscreenQualityMenu = false
+            onExitFullscreen()
+        }
     }
 
     DisposableEffect(Unit) {
@@ -1007,25 +1032,62 @@ fun FullscreenBroadcastPlayerOverlay(
             .background(Color.Black)
             .testTag("fullscreen_player_container")
     ) {
-        ProVideoSurfaceWithHud(
-            controller = controller,
-            keepScreenOn = true,
-            isFullscreen = true,
-            programTitle = programTitle,
-            onToggleFullscreen = {
-                controller.showFullscreenQualityMenu = false
-                onExitFullscreen()
-            },
-            isChatOpen = isChatOpen,
-            onToggleChat = onToggleChat,
-            chatOverlayContent = chatOverlayContent,
-            telemetry = telemetry,
-            qualities = qualities,
-            activeQualityIndex = activeQualityIndex,
-            onSelectQuality = onSelectQuality,
-            onOpenMatchDetail = onOpenMatchDetail,
-            enablePremierLeagueBroadcastHud = enablePremierLeagueBroadcastHud
-        )
+        if (multiViewSlots.isNotEmpty() && enablePremierLeagueBroadcastHud) {
+            MultiViewBroadcastGrid(
+                primaryController = controller,
+                primaryTitle = programTitle,
+                primaryTelemetry = telemetry,
+                extraSlots = multiViewSlots,
+                layoutMode = multiViewLayoutMode,
+                audioSlotKey = multiViewAudioSlotKey,
+                onSelectAudioSlot = onSelectMultiViewAudioSlot,
+                onSwapToPrimary = onSwapMultiViewToPrimary,
+                onRemoveSlot = onRemoveMultiViewSlot,
+                onRetrySlot = onRetryMultiViewSlot,
+                onOpenPicker = { onOpenMultiViewPicker?.invoke() },
+                onToggleLayout = onToggleMultiViewLayout,
+                onClearMultiView = onClearMultiView,
+                onExitFullscreen = {
+                    controller.showFullscreenQualityMenu = false
+                    onExitFullscreen()
+                }
+            )
+        } else {
+            ProVideoSurfaceWithHud(
+                controller = controller,
+                keepScreenOn = true,
+                isFullscreen = true,
+                programTitle = programTitle,
+                onToggleFullscreen = {
+                    controller.showFullscreenQualityMenu = false
+                    onExitFullscreen()
+                },
+                isChatOpen = isChatOpen,
+                onToggleChat = onToggleChat,
+                chatOverlayContent = chatOverlayContent,
+                telemetry = telemetry,
+                qualities = qualities,
+                activeQualityIndex = activeQualityIndex,
+                onSelectQuality = onSelectQuality,
+                onOpenMatchDetail = onOpenMatchDetail,
+                enablePremierLeagueBroadcastHud = enablePremierLeagueBroadcastHud,
+                onOpenMultiViewPicker = if (enablePremierLeagueBroadcastHud) onOpenMultiViewPicker else null
+            )
+        }
+
+        if (enablePremierLeagueBroadcastHud) {
+            MultiViewMatchPickerOverlay(
+                visible = isMultiViewPickerOpen,
+                primaryProgramId = activeProgramId,
+                primaryTitle = programTitle,
+                extraSlots = multiViewSlots,
+                mergedGames = mergedGames,
+                isLoadingPrograms = isLoadingPrograms,
+                onAddOrToggleGame = onAddOrToggleMultiViewGame,
+                onRefreshPrograms = onRefreshPrograms,
+                onDismiss = onCloseMultiViewPicker
+            )
+        }
     }
 }
 
@@ -1046,7 +1108,8 @@ private fun ProVideoSurfaceWithHud(
     onSelectQuality: ((Int) -> Unit)? = null,
     onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null,
     onClosePlayer: (() -> Unit)? = null,
-    enablePremierLeagueBroadcastHud: Boolean = false
+    enablePremierLeagueBroadcastHud: Boolean = false,
+    onOpenMultiViewPicker: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val pipAvailable = remember(context) { isPipSupported(context) }
@@ -1736,7 +1799,15 @@ private fun ProVideoSurfaceWithHud(
                                     controller.hudInteractionTick += 1
                                 },
                                 onToggleFullscreen = onToggleFullscreen,
-                                onEnterPip = onEnterPipAction
+                                onEnterPip = onEnterPipAction,
+                                onOpenMultiViewPicker = if (isFullscreen && onOpenMultiViewPicker != null) {
+                                    {
+                                        controller.hudInteractionTick += 1
+                                        onOpenMultiViewPicker()
+                                    }
+                                } else {
+                                    null
+                                }
                             )
                         }
                     }

@@ -17,12 +17,16 @@ import com.example.data.model.FavoriteTeam
 import com.example.data.model.HighlightVideo
 import com.example.data.model.LeagueGroup
 import com.example.data.model.LineupPlayer
+import com.example.data.model.MAX_MULTI_VIEW_EXTRA_SLOTS
+import com.example.data.model.MULTI_VIEW_PRIMARY_KEY
 import com.example.data.model.MatchDetailInfo
 import com.example.data.model.MatchEntry
 import com.example.data.model.MatchEvent
 import com.example.data.model.MatchHighlightItem
 import com.example.data.model.MatchSummary
 import com.example.data.model.MergedBroadcastGame
+import com.example.data.model.MultiViewLayoutMode
+import com.example.data.model.MultiViewSlot
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.NotificationSettings
@@ -83,7 +87,11 @@ data class BroadcastUiState(
     val watchChooserGame: MergedBroadcastGame? = null,
     val searchQuery: String = "",
     val highlights: List<MatchHighlightItem> = emptyList(),
-    val isLoadingHighlights: Boolean = false
+    val isLoadingHighlights: Boolean = false,
+    val multiViewSlots: List<MultiViewSlot> = emptyList(),
+    val multiViewLayoutMode: MultiViewLayoutMode = MultiViewLayoutMode.GRID,
+    val multiViewAudioSlotKey: String = MULTI_VIEW_PRIMARY_KEY,
+    val isMultiViewPickerOpen: Boolean = false
 )
 
 data class ScoresUiState(
@@ -223,6 +231,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private var enrichJob: Job? = null
     private var highlightsJob: Job? = null
     private var playbackJob: Job? = null
+    private val multiViewJobs = mutableMapOf<String, Job>()
     private var broadcastTelemetryJob: Job? = null
     private var broadcastTelemetryRefreshJob: Job? = null
     private var detailJob: Job? = null
@@ -637,6 +646,9 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setFullscreen(fullscreen: Boolean) {
+        if (!fullscreen) {
+            clearMultiViewSlots()
+        }
         _broadcast.update { it.copy(isFullscreen = fullscreen) }
     }
 
@@ -1433,6 +1445,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearMedia() {
         playbackJob?.cancel()
+        clearMultiViewSlots()
         broadcastTelemetryJob?.cancel()
         broadcastTelemetryRefreshJob?.cancel()
         _broadcastTelemetry.value = BroadcastMatchTelemetry()
@@ -1518,6 +1531,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun syncBroadcastTelemetryFromLeagues(leagues: List<LeagueGroup>) {
+        syncMultiViewTelemetryFromLeagues(leagues)
         val activeProgramId = _broadcast.value.activeProgramId
         if (activeProgramId == null || activeProgramId.startsWith("highlight_")) return
         val current = _broadcastTelemetry.value
@@ -2123,5 +2137,367 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun closePlayerProfile() {
         _selectedPlayerProfile.value = null
+    }
+
+    // -------------------------------------------------------------------------
+    // Landscape Multi-View Simultaneous Playback
+    // -------------------------------------------------------------------------
+
+    fun setMultiViewPickerOpen(open: Boolean) {
+        _broadcast.update { it.copy(isMultiViewPickerOpen = open) }
+    }
+
+    fun toggleMultiViewLayoutMode() {
+        _broadcast.update { state ->
+            val next = if (state.multiViewLayoutMode == MultiViewLayoutMode.GRID) {
+                MultiViewLayoutMode.FOCUS
+            } else {
+                MultiViewLayoutMode.GRID
+            }
+            state.copy(multiViewLayoutMode = next)
+        }
+    }
+
+    fun selectMultiViewAudioSlot(slotKey: String) {
+        _broadcast.update { state ->
+            val next = if (state.multiViewAudioSlotKey == slotKey) "" else slotKey
+            state.copy(multiViewAudioSlotKey = next)
+        }
+    }
+
+    fun addGameToMultiView(
+        game: MergedBroadcastGame,
+        preferredSource: BroadcastSource? = null
+    ) {
+        val state = _broadcast.value
+        val sourceIds = game.sources.values.map { it.id }.toSet()
+        if (state.activeProgramId != null && state.activeProgramId in sourceIds) {
+            showToast("این بازی در حال حاضر پخش اصلی است.")
+            return
+        }
+        val existingSlot = state.multiViewSlots.firstOrNull { slot ->
+            slot.slotKey == game.key || slot.programId in sourceIds
+        }
+        if (existingSlot != null) {
+            removeMultiViewSlot(existingSlot.slotKey)
+            return
+        }
+        if (state.multiViewSlots.size >= MAX_MULTI_VIEW_EXTRA_SLOTS) {
+            showToast("حداکثر ۴ بازی به‌صورت همزمان قابل پخش است.")
+            return
+        }
+
+        val orderedSources = buildList {
+            preferredSource?.let { src ->
+                game.sources[src]?.let { add(src to it) }
+            }
+            if (state.filter == BroadcastFilter.ANTEN) {
+                game.sources[BroadcastSource.ANTEN]?.let { add(BroadcastSource.ANTEN to it) }
+            } else if (state.filter == BroadcastFilter.APARAT) {
+                game.sources[BroadcastSource.APARAT]?.let { add(BroadcastSource.APARAT to it) }
+            }
+            game.sources[BroadcastSource.APARAT]?.let { add(BroadcastSource.APARAT to it) }
+            game.sources[BroadcastSource.ANTEN]?.let { add(BroadcastSource.ANTEN to it) }
+            game.sources.entries.forEach { add(it.key to it.value) }
+        }.distinctBy { it.first }
+
+        val primaryChoice = orderedSources.firstOrNull() ?: return
+        val (source, program) = primaryChoice
+        val matched = findMatchEntryForBroadcastTitle(game.title, _scores.value.leagues)
+        val initialTelemetry = if (matched != null) {
+            BroadcastMatchTelemetry(
+                match = matched.match,
+                leagueTitle = matched.leagueTitle,
+                leagueLogoUrl = matched.leagueLogoUrl,
+                sport = matched.sport
+            )
+        } else {
+            BroadcastMatchTelemetry()
+        }
+
+        val slot = MultiViewSlot(
+            slotKey = game.key,
+            programId = program.id,
+            title = game.title,
+            sourceLabel = "پخش از ${source.titleFa}",
+            source = source,
+            statusText = "در حال دریافت پخش…",
+            isLoading = true,
+            leagueTitle = game.leagueTitle.ifBlank { matched?.leagueTitle.orEmpty() },
+            hostLogoUrl = game.hostLogoUrl,
+            guestLogoUrl = game.guestLogoUrl,
+            telemetry = initialTelemetry
+        )
+
+        _broadcast.update { current ->
+            if (current.multiViewSlots.size >= MAX_MULTI_VIEW_EXTRA_SLOTS ||
+                current.multiViewSlots.any { it.slotKey == game.key }
+            ) {
+                current
+            } else {
+                val updatedSlots = current.multiViewSlots + slot
+                current.copy(
+                    multiViewSlots = updatedSlots,
+                    isMultiViewPickerOpen = if (updatedSlots.size >= MAX_MULTI_VIEW_EXTRA_SLOTS) {
+                        false
+                    } else {
+                        current.isMultiViewPickerOpen
+                    }
+                )
+            }
+        }
+
+        resolveMultiViewSlotStream(
+            slotKey = game.key,
+            candidateSources = orderedSources
+        )
+    }
+
+    fun retryMultiViewSlot(slotKey: String) {
+        val state = _broadcast.value
+        val slot = state.multiViewSlots.firstOrNull { it.slotKey == slotKey } ?: return
+        val game = state.mergedGames.firstOrNull {
+            it.key == slotKey || it.sources.values.any { prog -> prog.id == slot.programId }
+        }
+        val candidates = if (game != null) {
+            buildList {
+                game.sources[slot.source]?.let { add(slot.source to it) }
+                game.sources.entries.forEach { if (it.key != slot.source) add(it.key to it.value) }
+            }
+        } else {
+            listOf(
+                slot.source to BroadcastProgram(
+                    id = slot.programId,
+                    title = slot.title,
+                    time = "",
+                    isLive = true,
+                    source = slot.source
+                )
+            )
+        }
+        _broadcast.update { current ->
+            current.copy(
+                multiViewSlots = current.multiViewSlots.map { item ->
+                    if (item.slotKey == slotKey) {
+                        item.copy(
+                            isLoading = true,
+                            errorMessage = null,
+                            statusText = "در حال تلاش مجدد…"
+                        )
+                    } else {
+                        item
+                    }
+                }
+            )
+        }
+        resolveMultiViewSlotStream(slotKey = slotKey, candidateSources = candidates)
+    }
+
+    fun removeMultiViewSlot(slotKey: String) {
+        multiViewJobs.remove(slotKey)?.cancel()
+        _broadcast.update { current ->
+            val remaining = current.multiViewSlots.filterNot { it.slotKey == slotKey }
+            val nextAudio = if (current.multiViewAudioSlotKey == slotKey) {
+                MULTI_VIEW_PRIMARY_KEY
+            } else {
+                current.multiViewAudioSlotKey
+            }
+            current.copy(
+                multiViewSlots = remaining,
+                multiViewAudioSlotKey = nextAudio
+            )
+        }
+    }
+
+    fun swapMultiViewSlotToPrimary(slotKey: String) {
+        val current = _broadcast.value
+        val target = current.multiViewSlots.firstOrNull { it.slotKey == slotKey } ?: return
+        val targetUrl = target.streamUrl ?: return
+
+        val prevPrimaryProgramId = current.activeProgramId
+        val prevPrimaryUrl = current.streamUrl
+        val prevPrimaryTelemetry = _broadcastTelemetry.value
+
+        val demotedPrimary = if (!prevPrimaryProgramId.isNullOrBlank() && !prevPrimaryUrl.isNullOrBlank()) {
+            val prevGame = current.mergedGames.firstOrNull { g ->
+                g.sources.values.any { it.id == prevPrimaryProgramId }
+            }
+            val prevSource = prevGame?.sources?.entries?.firstOrNull { it.value.id == prevPrimaryProgramId }?.key
+                ?: if (current.activeSourceLabel.contains(BroadcastSource.APARAT.titleFa)) {
+                    BroadcastSource.APARAT
+                } else {
+                    BroadcastSource.ANTEN
+                }
+            MultiViewSlot(
+                slotKey = prevGame?.key ?: prevPrimaryProgramId,
+                programId = prevPrimaryProgramId,
+                title = current.activeProgramTitle,
+                sourceLabel = current.activeSourceLabel,
+                source = prevSource,
+                streamUrl = prevPrimaryUrl,
+                qualities = current.qualities,
+                activeQualityIndex = current.activeQualityIndex,
+                statusText = current.playerStatus,
+                errorMessage = null,
+                isLoading = false,
+                leagueTitle = prevGame?.leagueTitle ?: prevPrimaryTelemetry.leagueTitle,
+                hostLogoUrl = prevGame?.hostLogoUrl.orEmpty(),
+                guestLogoUrl = prevGame?.guestLogoUrl.orEmpty(),
+                telemetry = prevPrimaryTelemetry
+            )
+        } else {
+            null
+        }
+
+        val updatedSlots = current.multiViewSlots.mapNotNull { slot ->
+            if (slot.slotKey == slotKey) demotedPrimary else slot
+        }
+
+        val nextAudioKey = when (current.multiViewAudioSlotKey) {
+            slotKey -> MULTI_VIEW_PRIMARY_KEY
+            MULTI_VIEW_PRIMARY_KEY -> demotedPrimary?.slotKey ?: MULTI_VIEW_PRIMARY_KEY
+            else -> current.multiViewAudioSlotKey
+        }
+
+        playbackJob?.cancel()
+        _broadcastTelemetry.value = target.telemetry
+        resolveAndLoadBroadcastTelemetry(displayTitle = target.title, leagues = _scores.value.leagues)
+
+        _broadcast.update { state ->
+            state.copy(
+                activeProgramId = target.programId,
+                activeProgramTitle = target.title,
+                activeSourceLabel = target.sourceLabel,
+                qualities = target.qualities,
+                activeQualityIndex = target.activeQualityIndex,
+                streamUrl = targetUrl,
+                playerStatus = "${target.title} در پخش اصلی فعال شد.",
+                multiViewSlots = updatedSlots,
+                multiViewAudioSlotKey = nextAudioKey
+            )
+        }
+    }
+
+    fun clearMultiViewSlots() {
+        multiViewJobs.values.forEach { it.cancel() }
+        multiViewJobs.clear()
+        _broadcast.update { current ->
+            if (current.multiViewSlots.isEmpty() && !current.isMultiViewPickerOpen && current.multiViewAudioSlotKey == MULTI_VIEW_PRIMARY_KEY) {
+                current
+            } else {
+                current.copy(
+                    multiViewSlots = emptyList(),
+                    isMultiViewPickerOpen = false,
+                    multiViewAudioSlotKey = MULTI_VIEW_PRIMARY_KEY
+                )
+            }
+        }
+    }
+
+    private fun resolveMultiViewSlotStream(
+        slotKey: String,
+        candidateSources: List<Pair<BroadcastSource, BroadcastProgram>>
+    ) {
+        multiViewJobs.remove(slotKey)?.cancel()
+        val currentSettings = _settings.value
+        val job = viewModelScope.launch {
+            var resolvedUrl: String? = null
+            var resolvedQualities: List<StreamQuality> = emptyList()
+            var resolvedIndex = 0
+            var resolvedSource: BroadcastSource = candidateSources.first().first
+            var resolvedProgramId: String = candidateSources.first().second.id
+            var lastError: String? = null
+
+            for ((source, program) in candidateSources) {
+                runCatching {
+                    val qualities = repository.fetchQualitiesForProgram(
+                        program = program,
+                        customAntenUrl = currentSettings.customAntenUrl,
+                        antenToken = currentSettings.antenBearerToken
+                    )
+                    if (qualities.isEmpty()) {
+                        error("کیفیتی برای این پخش پیدا نشد.")
+                    }
+                    // Prefer a mid/standard quality index for secondary streams when multiple discrete streams exist
+                    val preferredIdx = qualities.indexOfFirst {
+                        it.label.contains("معمولی") || it.label.contains("۴۸۰") || it.label.contains("480")
+                    }.takeIf { it >= 0 } ?: 0
+                    val url = repository.resolveStreamUrl(qualities[preferredIdx], currentSettings.antenBearerToken)
+                    Triple(qualities, preferredIdx, url)
+                }.onSuccess { (qualities, idx, url) ->
+                    resolvedQualities = qualities
+                    resolvedIndex = idx
+                    resolvedUrl = url
+                    resolvedSource = source
+                    resolvedProgramId = program.id
+                }.onFailure { err ->
+                    lastError = if (err is HttpStatusException && err.code == 404) {
+                        "این پخش فعلاً در دسترس نیست."
+                    } else {
+                        err.message ?: "خطا در دریافت پخش"
+                    }
+                }
+                if (!resolvedUrl.isNullOrBlank()) break
+            }
+
+            _broadcast.update { current ->
+                current.copy(
+                    multiViewSlots = current.multiViewSlots.map { slot ->
+                        if (slot.slotKey != slotKey) {
+                            slot
+                        } else if (!resolvedUrl.isNullOrBlank()) {
+                            slot.copy(
+                                programId = resolvedProgramId,
+                                source = resolvedSource,
+                                sourceLabel = "پخش از ${resolvedSource.titleFa}",
+                                qualities = resolvedQualities,
+                                activeQualityIndex = resolvedIndex,
+                                streamUrl = resolvedUrl,
+                                isLoading = false,
+                                errorMessage = null,
+                                statusText = "آمادهٔ پخش"
+                            )
+                        } else {
+                            slot.copy(
+                                isLoading = false,
+                                errorMessage = lastError ?: "خطا در دریافت پخش",
+                                statusText = lastError ?: "خطا در دریافت پخش"
+                            )
+                        }
+                    }
+                )
+            }
+        }
+        multiViewJobs[slotKey] = job
+    }
+
+    private fun syncMultiViewTelemetryFromLeagues(leagues: List<LeagueGroup>) {
+        val currentSlots = _broadcast.value.multiViewSlots
+        if (currentSlots.isEmpty()) return
+        var changed = false
+        val updatedSlots = currentSlots.map { slot ->
+            val matched = slot.telemetry.match?.id?.takeIf { it.isNotBlank() }?.let { id ->
+                findMatchEntryById(leagues, id)
+            } ?: findMatchEntryForBroadcastTitle(slot.title, leagues)
+            if (matched != null) {
+                val updatedTelemetry = slot.telemetry.copy(
+                    match = matched.match,
+                    leagueTitle = matched.leagueTitle.ifBlank { slot.telemetry.leagueTitle },
+                    leagueLogoUrl = matched.leagueLogoUrl.ifBlank { slot.telemetry.leagueLogoUrl },
+                    sport = matched.sport
+                )
+                if (updatedTelemetry != slot.telemetry) {
+                    changed = true
+                    slot.copy(telemetry = updatedTelemetry)
+                } else {
+                    slot
+                }
+            } else {
+                slot
+            }
+        }
+        if (changed) {
+            _broadcast.update { it.copy(multiViewSlots = updatedSlots) }
+        }
     }
 }

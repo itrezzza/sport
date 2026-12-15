@@ -33,10 +33,13 @@ import com.example.data.model.AppTab
 import com.example.data.model.BroadcastProgram
 import com.example.data.model.BroadcastSource
 import com.example.data.model.LeagueGroup
+import com.example.data.model.MULTI_VIEW_PRIMARY_KEY
 import com.example.data.model.MatchGoals
 import com.example.data.model.MatchHighlightItem
 import com.example.data.model.MatchSummary
 import com.example.data.model.MergedBroadcastGame
+import com.example.data.model.MultiViewLayoutMode
+import com.example.data.model.MultiViewSlot
 import com.example.data.model.NewsArticle
 import com.example.data.model.NewsCategory
 import com.example.data.model.TeamInfo
@@ -2306,5 +2309,118 @@ class ExampleRobolectricTest {
         val key2330 = SportsRepository.broadcastSortKeyMinutes("۲۳:۳۰", isTomorrow = false, nowMs = tehran0030Ms, isLive = true)
         val key0015 = SportsRepository.broadcastSortKeyMinutes("۰۰:۱۵", isTomorrow = false, nowMs = tehran0030Ms, isLive = true)
         assertTrue(key2330 < key0015)
+    }
+
+    @Test
+    fun `fullscreen landscape multi-view renders up to 4 simultaneous games with audio focus and layout toggle`() {
+        var extraSlots by mutableStateOf<List<MultiViewSlot>>(emptyList())
+        var layoutMode by mutableStateOf(MultiViewLayoutMode.GRID)
+        var audioKey by mutableStateOf(MULTI_VIEW_PRIMARY_KEY)
+        var pickerOpen by mutableStateOf(false)
+
+        val liveGames = listOf(
+            MergedBroadcastGame(
+                key = "g1",
+                title = "آرسنال - چلسی",
+                time = "۲۱:۰۰",
+                isLive = true,
+                sources = mapOf(
+                    BroadcastSource.APARAT to BroadcastProgram("p1", "آرسنال - چلسی", "۲۱:۰۰", true, BroadcastSource.APARAT)
+                )
+            ),
+            MergedBroadcastGame(
+                key = "g2",
+                title = "رئال مادرید - بارسلونا",
+                time = "۲۱:۳۰",
+                isLive = true,
+                sources = mapOf(
+                    BroadcastSource.APARAT to BroadcastProgram("p2", "رئال مادرید - بارسلونا", "۲۱:۳۰", true, BroadcastSource.APARAT)
+                )
+            ),
+            MergedBroadcastGame(
+                key = "g3",
+                title = "اینتر - میلان",
+                time = "۲۲:۱۵",
+                isLive = true,
+                sources = mapOf(
+                    BroadcastSource.APARAT to BroadcastProgram("p3", "اینتر - میلان", "۲۲:۱۵", true, BroadcastSource.APARAT)
+                )
+            )
+        )
+
+        composeTestRule.setContent {
+            KhateBaziTheme(darkTheme = true) {
+                val controller = rememberBroadcastPlayerController(
+                    streamUrl = "https://example.com/live/arsenal.m3u8",
+                    onPlayerError = {}
+                )
+                FullscreenBroadcastPlayerOverlay(
+                    controller = controller,
+                    programTitle = "آرسنال - چلسی",
+                    onExitFullscreen = {},
+                    enablePremierLeagueBroadcastHud = true,
+                    activeProgramId = "p1",
+                    multiViewSlots = extraSlots,
+                    multiViewLayoutMode = layoutMode,
+                    multiViewAudioSlotKey = audioKey,
+                    isMultiViewPickerOpen = pickerOpen,
+                    mergedGames = liveGames,
+                    onOpenMultiViewPicker = { pickerOpen = true },
+                    onCloseMultiViewPicker = { pickerOpen = false },
+                    onAddOrToggleMultiViewGame = { game ->
+                        if (extraSlots.any { it.slotKey == game.key }) {
+                            extraSlots = extraSlots.filterNot { it.slotKey == game.key }
+                        } else {
+                            extraSlots = extraSlots + MultiViewSlot(
+                                slotKey = game.key,
+                                programId = game.sources.values.first().id,
+                                title = game.title,
+                                sourceLabel = "پخش از آپارات",
+                                source = BroadcastSource.APARAT,
+                                streamUrl = "https://example.com/live/${game.key}.m3u8",
+                                isLoading = false
+                            )
+                        }
+                    },
+                    onRemoveMultiViewSlot = { key ->
+                        extraSlots = extraSlots.filterNot { it.slotKey == key }
+                    },
+                    onSelectMultiViewAudioSlot = { key -> audioKey = key },
+                    onToggleMultiViewLayout = {
+                        layoutMode = if (layoutMode == MultiViewLayoutMode.GRID) {
+                            MultiViewLayoutMode.FOCUS
+                        } else {
+                            MultiViewLayoutMode.GRID
+                        }
+                    },
+                    onClearMultiView = { extraSlots = emptyList() }
+                )
+            }
+        }
+
+        // Single fullscreen exposes Multi-View trigger pill
+        composeTestRule.onNodeWithTag("player_multiview_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("player_multiview_button").performClick()
+        composeTestRule.onNodeWithTag("multiview_picker_dialog").assertIsDisplayed()
+
+        // Add 2 extra matches -> 3 simultaneous games total
+        composeTestRule.onNodeWithTag("multiview_picker_game_g2").performClick()
+        composeTestRule.onNodeWithTag("multiview_picker_game_g3").performClick()
+        composeTestRule.onNodeWithTag("multiview_picker_done_button").performClick()
+
+        composeTestRule.onNodeWithTag("multiview_broadcast_grid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("multiview_tile_primary").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("multiview_tile_g2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("multiview_tile_g3").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("multiview_quick_add_fourth").assertIsDisplayed()
+
+        // Toggle layout from GRID to FOCUS
+        composeTestRule.onNodeWithTag("multiview_layout_toggle").performClick()
+        assertEquals(MultiViewLayoutMode.FOCUS, layoutMode)
+
+        // Return cleanly to single fullscreen
+        composeTestRule.onNodeWithTag("multiview_exit_single_button").performClick()
+        assertTrue(extraSlots.isEmpty())
+        composeTestRule.onNodeWithTag("multiview_broadcast_grid").assertDoesNotExist()
     }
 }

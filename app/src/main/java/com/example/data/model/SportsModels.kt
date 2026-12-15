@@ -334,3 +334,29 @@ data class NotificationSettings(
     val notifyOnScoreChange: Boolean = true,
     val kickoffLeadMinutes: Int = 5
 )
+
+const val MULTI_VIEW_PRIMARY_KEY = "__primary__"
+const val MAX_MULTI_VIEW_EXTRA_SLOTS = 3
+
+enum class MultiViewLayoutMode(val labelFa: String) {
+    GRID("شبکه مساوی"),
+    FOCUS("اصلی + کناری")
+}
+
+data class MultiViewSlot(
+    val slotKey: String,
+    val programId: String,
+    val title: String,
+    val sourceLabel: String,
+    val source: BroadcastSource,
+    val streamUrl: String? = null,
+    val qualities: List<StreamQuality> = emptyList(),
+    val activeQualityIndex: Int = 0,
+    val statusText: String = "در حال دریافت پخش…",
+    val errorMessage: String? = null,
+    val isLoading: Boolean = true,
+    val leagueTitle: String = "",
+    val hostLogoUrl: String = "",
+    val guestLogoUrl: String = "",
+    val telemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry()
+)

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -1714,7 +1715,8 @@ fun PremierLeaguePlayerControlsBar(
     onToggleSettings: () -> Unit,
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier,
-    onEnterPip: (() -> Unit)? = null
+    onEnterPip: (() -> Unit)? = null,
+    onOpenMultiViewPicker: (() -> Unit)? = null
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Surface(
@@ -1869,6 +1871,24 @@ fun PremierLeaguePlayerControlsBar(
                         tint = Color.White,
                         modifier = Modifier.size(19.dp)
                     )
+                }
+
+                // Multi-View (Watch multiple games simultaneously in landscape)
+                if (isFullscreen && onOpenMultiViewPicker != null) {
+                    IconButton(
+                        onClick = onOpenMultiViewPicker,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(36.dp)
+                            .testTag("player_multiview_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GridView,
+                            contentDescription = "پخش همزمان چند بازی",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
 
                 // Collapsible Right-Side Match Info Panel Toggle (Landscape / Fullscreen)

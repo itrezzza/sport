@@ -779,7 +779,24 @@ private fun OverlaysHost(
             activeQualityIndex = broadcastState.activeQualityIndex,
             onSelectQuality = viewModel::selectStreamQuality,
             onOpenMatchDetail = viewModel::openMatchDetail,
-            enablePremierLeagueBroadcastHud = !isHighlightFullscreen
+            enablePremierLeagueBroadcastHud = !isHighlightFullscreen,
+            activeProgramId = broadcastState.activeProgramId,
+            multiViewSlots = broadcastState.multiViewSlots,
+            multiViewLayoutMode = broadcastState.multiViewLayoutMode,
+            multiViewAudioSlotKey = broadcastState.multiViewAudioSlotKey,
+            isMultiViewPickerOpen = broadcastState.isMultiViewPickerOpen,
+            mergedGames = broadcastState.mergedGames,
+            isLoadingPrograms = broadcastState.isLoadingPrograms,
+            onOpenMultiViewPicker = { viewModel.setMultiViewPickerOpen(true) },
+            onCloseMultiViewPicker = { viewModel.setMultiViewPickerOpen(false) },
+            onAddOrToggleMultiViewGame = { game -> viewModel.addGameToMultiView(game) },
+            onRemoveMultiViewSlot = viewModel::removeMultiViewSlot,
+            onRetryMultiViewSlot = viewModel::retryMultiViewSlot,
+            onSwapMultiViewToPrimary = viewModel::swapMultiViewSlotToPrimary,
+            onSelectMultiViewAudioSlot = viewModel::selectMultiViewAudioSlot,
+            onToggleMultiViewLayout = viewModel::toggleMultiViewLayoutMode,
+            onClearMultiView = viewModel::clearMultiViewSlots,
+            onRefreshPrograms = viewModel::loadPrograms
         )
     }
 }
