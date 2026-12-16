@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,20 +29,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -72,15 +72,19 @@ import com.example.data.model.MatchHighlightItem
 import com.example.data.network.SportsRepository
 import com.example.ui.components.BroadcastPlayerController
 import com.example.ui.components.BroadcastPlayerStage
+import com.example.ui.components.BroadcastSectionHeader
 import com.example.ui.components.EmptyCrestLottie
 import com.example.ui.components.LiveScoresPullRefreshIndicator
-import com.example.ui.components.PlCyanAccent
-import com.example.ui.components.PlPlum
-import com.example.ui.components.PremierLeagueSectionTick
+import com.example.ui.components.StadiumGlassCard
+import com.example.ui.components.StadiumSearchField
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.bouncyClickable
 import com.example.ui.components.rememberBroadcastShimmerBrush
-import com.example.ui.theme.ElectricLime
+import com.example.ui.theme.BeinViolet
+import com.example.ui.theme.BeinVioletBright
+import com.example.ui.theme.BeinVioletDeep
+import com.example.ui.theme.BroadcastCyan
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MidnightBg
 import com.example.ui.viewmodel.BroadcastUiState
 
@@ -205,20 +209,19 @@ fun HighlightsScreen(
                     }
                 } else if (filteredHighlights.isEmpty()) {
                     item(key = "highlights_empty") {
-                        Surface(
+                        StadiumGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                             shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            contentPadding = PaddingValues(28.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(28.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                EmptyCrestLottie(size = 64.dp)
+                                EmptyCrestLottie(size = 62.dp)
                                 Text(
                                     text = if (trimmedQuery.isNotBlank()) {
                                         "خلاصه بازی با این عنوان پیدا نشد."
@@ -229,7 +232,7 @@ fun HighlightsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
-                                OutlinedButton(
+                                Button(
                                     onClick = {
                                         if (trimmedQuery.isNotBlank()) {
                                             searchQuery = ""
@@ -237,11 +240,16 @@ fun HighlightsScreen(
                                             onRefreshHighlights()
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = Color.White
+                                    )
                                 ) {
                                     Text(
                                         text = if (trimmedQuery.isNotBlank()) "نمایش همه" else "تلاش دوباره",
-                                        style = MaterialTheme.typography.labelLarge
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
@@ -323,105 +331,103 @@ private fun HighlightsScreenHeader(
     onSearchChange: (String) -> Unit,
     onRefreshClick: () -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PremierLeagueSectionTick()
-                Column {
-                    Text(
-                        text = "خلاصه بازی‌ها",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    if (totalCount > 0) {
-                        Text(
-                            text = "${SportsRepository.toPersianDigits(totalCount)} ویدیوی آمادهٔ پخش",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+        BroadcastSectionHeader(
+            title = "خلاصه بازی‌ها",
+            subtitle = if (totalCount > 0) "${SportsRepository.toPersianDigits(totalCount)} ویدیوی آمادهٔ پخش" else null,
+            accentColors = listOf(BeinVioletBright, BroadcastCyan),
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleSearch)
+                            .testTag("highlights_toggle_search"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (searchOpen || searchQuery.isNotEmpty()) MaterialTheme.colorScheme.primary
+                                    else if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                                    else MaterialTheme.colorScheme.surface
+                                )
+                                .border(
+                                    1.dp,
+                                    if (searchOpen || searchQuery.isNotEmpty()) BeinVioletBright
+                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
+                                contentDescription = if (searchOpen) "بستن جستجو" else "جستجوی خلاصه بازی",
+                                tint = if (searchOpen || searchQuery.isNotEmpty()) Color.White
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(enabled = !isLoading, onClick = onRefreshClick)
+                            .testTag("highlights_refresh_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                                    else MaterialTheme.colorScheme.surface
+                                )
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "به‌روزرسانی خلاصه بازی‌ها",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                IconButton(
-                    onClick = onToggleSearch,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("highlights_toggle_search")
-                ) {
-                    Icon(
-                        imageVector = if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = if (searchOpen) "بستن جستجو" else "جستجوی خلاصه بازی",
-                        tint = if (searchOpen) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = onRefreshClick,
-                    enabled = !isLoading,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("highlights_refresh_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "به‌روزرسانی خلاصه بازی‌ها",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
+        )
 
         AnimatedVisibility(
             visible = searchOpen || searchQuery.isNotEmpty(),
             enter = expandVertically(tween(220)) + fadeIn(tween(200)),
             exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
         ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                singleLine = true,
-                placeholder = { Text("جستجوی تیم یا مسابقه…", style = MaterialTheme.typography.bodySmall) },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "پاک کردن", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                } else null,
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("highlights_search_input")
+            StadiumSearchField(
+                query = searchQuery,
+                onQueryChange = onSearchChange,
+                placeholder = "جستجوی تیم یا خلاصه بازی...",
+                inputTestTag = "highlights_search_input"
             )
         }
     }
@@ -434,19 +440,30 @@ private fun FeaturedHighlightHeroCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardShape = RoundedCornerShape(26.dp)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(cardShape)
             .bouncyClickable(pressedScale = 0.985f, onClick = onClick)
             .testTag("match_highlight_card_${item.id}"),
-        shape = RoundedCornerShape(26.dp),
+        shape = cardShape,
         color = MidnightBg,
-        shadowElevation = if (isActive) 10.dp else 6.dp,
+        shadowElevation = if (isActive) 14.dp else 8.dp,
         border = BorderStroke(
             width = if (isActive) 1.6.dp else 1.dp,
-            color = if (isActive) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+            brush = if (isActive) {
+                Brush.horizontalGradient(listOf(BroadcastCyan, BeinVioletBright))
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.25f),
+                        BeinViolet.copy(alpha = 0.30f),
+                        Color.Transparent
+                    )
+                )
+            }
         )
     ) {
         Box(
@@ -465,44 +482,88 @@ private fun FeaturedHighlightHeroCard(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to Color.Black.copy(alpha = 0.24f),
-                                0.38f to Color.Transparent,
-                                0.72f to MidnightBg.copy(alpha = 0.84f),
-                                1f to MidnightBg.copy(alpha = 0.97f)
+                                0f to Color(0xFF090710).copy(alpha = 0.45f),
+                                0.36f to Color.Transparent,
+                                0.70f to Color(0xFF0A0714).copy(alpha = 0.80f),
+                                1f to Color(0xFF090710).copy(alpha = 0.98f)
                             )
                         )
                     )
             )
 
+            // Top-start editorial highlight pill
             Surface(
-                shape = CircleShape,
-                color = if (isActive) PlCyanAccent else PlPlum.copy(alpha = 0.90f),
-                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(999.dp),
+                color = if (isActive) BroadcastCyan else Color(0xFF18112C).copy(alpha = 0.86f),
                 border = BorderStroke(
-                    1.4.dp,
-                    if (isActive) Color.White else PlCyanAccent.copy(alpha = 0.75f)
+                    0.8.dp,
+                    if (isActive) Color.White else BeinVioletBright.copy(alpha = 0.50f)
                 ),
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(56.dp)
+                    .align(Alignment.TopStart)
+                    .padding(13.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (isActive) Color(0xFF041A24) else BroadcastCyan,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (isActive) "در حال پخش" else "برگزیده",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = if (isActive) Color(0xFF041A24) else Color.White
+                    )
+                }
+            }
+
+            // Center glowing play emblem
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isActive) {
+                                Brush.linearGradient(listOf(BroadcastCyan, Color(0xFF0EA5E9)))
+                            } else {
+                                Brush.linearGradient(listOf(BeinVioletDeep, BeinViolet))
+                            }
+                        )
+                        .border(1.2.dp, Color.White.copy(alpha = 0.40f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.PlayArrow,
                         contentDescription = "پخش خلاصه بازی",
-                        tint = if (isActive) PlPlum else PlCyanAccent,
-                        modifier = Modifier.size(30.dp)
+                        tint = if (isActive) Color(0xFF041A24) else Color.White,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
 
             if (item.duration.isNotBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = PlPlum.copy(alpha = 0.94f),
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF0B0816).copy(alpha = 0.88f),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(12.dp)
+                        .padding(13.dp)
                         .testTag("highlight_duration_${item.id}")
                 ) {
                     Text(
@@ -510,7 +571,7 @@ private fun FeaturedHighlightHeroCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -542,12 +603,13 @@ private fun FeaturedHighlightHeroCard(
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = ElectricLime,
+                            tint = BroadcastCyan,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = item.publishedAtFa,
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
                             color = Color.White.copy(alpha = 0.88f)
                         )
                     }
@@ -564,37 +626,26 @@ private fun HighlightEditorialRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    StadiumGlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
             .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
             .testTag("match_highlight_card_${item.id}"),
-        shape = RoundedCornerShape(22.dp),
-        color = if (isActive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        shadowElevation = if (isActive) 6.dp else 3.dp,
-        border = BorderStroke(
-            width = if (isActive) 1.5.dp else 1.dp,
-            color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.62f)
-        )
+        shape = RoundedCornerShape(20.dp),
+        accentColor = if (isActive) BroadcastCyan else null,
+        elevated = isActive,
+        contentPadding = PaddingValues(11.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(11.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .width(138.dp)
-                    .height(84.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .width(142.dp)
+                    .height(86.dp)
+                    .clip(RoundedCornerShape(15.dp))
                     .background(MidnightBg)
             ) {
                 HighlightPosterImage(
@@ -609,36 +660,38 @@ private fun HighlightEditorialRowCard(
                             Brush.verticalGradient(
                                 listOf(
                                     Color.Transparent,
-                                    MidnightBg.copy(alpha = 0.70f)
+                                    Color(0xFF090710).copy(alpha = 0.72f)
                                 )
                             )
                         )
                 )
-                Surface(
-                    shape = CircleShape,
-                    color = if (isActive) PlCyanAccent else PlPlum.copy(alpha = 0.90f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isActive) Color.White else PlCyanAccent.copy(alpha = 0.7f)
-                    ),
+                Box(
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.PlayArrow,
-                            contentDescription = "پخش خلاصه بازی",
-                            tint = if (isActive) PlPlum else PlCyanAccent,
-                            modifier = Modifier.size(19.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isActive) {
+                                Brush.linearGradient(listOf(BroadcastCyan, Color(0xFF0EA5E9)))
+                            } else {
+                                Brush.linearGradient(listOf(BeinVioletDeep.copy(alpha = 0.92f), BeinViolet.copy(alpha = 0.92f)))
+                            }
                         )
-                    }
+                        .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.PlayArrow,
+                        contentDescription = "پخش خلاصه بازی",
+                        tint = if (isActive) Color(0xFF041A24) else Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
                 if (item.duration.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = MidnightBg.copy(alpha = 0.86f),
-                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF090710).copy(alpha = 0.86f),
+                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.20f)),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(6.dp)
@@ -661,14 +714,15 @@ private fun HighlightEditorialRowCard(
             ) {
                 if (isActive) {
                     Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = MaterialTheme.colorScheme.primary
+                        shape = RoundedCornerShape(999.dp),
+                        color = BroadcastCyan.copy(alpha = 0.20f),
+                        border = BorderStroke(0.8.dp, BroadcastCyan.copy(alpha = 0.55f))
                     ) {
                         Text(
                             text = "در حال پخش",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = BroadcastCyan,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -691,7 +745,7 @@ private fun HighlightEditorialRowCard(
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -752,8 +806,8 @@ private fun HighlightBackdropFallback(modifier: Modifier = Modifier) {
         modifier = modifier.background(
             Brush.linearGradient(
                 listOf(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    Color(0xFF1F1338),
+                    Color(0xFF110C21)
                 )
             )
         )
@@ -766,30 +820,27 @@ private fun HighlightHeroSkeleton() {
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9.5f)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(26.dp))
             .background(rememberBroadcastShimmerBrush())
     )
 }
 
 @Composable
 private fun HighlightRowSkeleton() {
-    Surface(
+    StadiumGlassCard(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        contentPadding = PaddingValues(11.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(11.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .width(136.dp)
-                    .height(82.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .width(142.dp)
+                    .height(86.dp)
+                    .clip(RoundedCornerShape(15.dp))
                     .background(rememberBroadcastShimmerBrush())
             )
             Column(

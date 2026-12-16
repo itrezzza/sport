@@ -2,11 +2,8 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,14 +61,11 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -81,10 +76,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -93,11 +86,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.model.AppTab
 import com.example.data.model.BroadcastSource
@@ -105,7 +98,13 @@ import com.example.data.model.MergedBroadcastGame
 import com.example.data.model.NotificationSettings
 import com.example.data.model.WatchedMatch
 import com.example.data.network.SportsRepository
+import com.example.ui.theme.BeinViolet
+import com.example.ui.theme.BeinVioletBright
+import com.example.ui.theme.BeinVioletDeep
+import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.LiveCrimson
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.SolarGold
 import com.example.ui.theme.VazirmatnFontFamily
 
 @Composable
@@ -134,6 +133,7 @@ fun KhateBaziTopBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val isDark = LocalIsDarkTheme.current
     val spinAngle: Float = if (isRefreshing && !reducedMotion) {
         val refreshTransition = rememberInfiniteTransition(label = "refreshSpin")
         val angle by refreshTransition.animateFloat(
@@ -146,49 +146,87 @@ fun KhateBaziTopBar(
     } else {
         0f
     }
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val secondaryColor = MaterialTheme.colorScheme.secondary
+
+    val topBarBg = if (isDark) {
+        MaterialTheme.colorScheme.background.copy(alpha = 0.86f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(topBarBg)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(48.dp)
-                .padding(horizontal = 14.dp),
+                .height(58.dp)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_bein_logo),
-                contentDescription = stringResource(R.string.cd_brand_logo),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .height(24.dp)
-                    .testTag("topbar_brand_logo")
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isDark) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                            )
+                        )
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_bein_logo),
+                            contentDescription = stringResource(R.string.cd_brand_logo),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .height(22.dp)
+                                .testTag("topbar_brand_logo")
+                        )
+                    }
+                }
+
+                if (liveCount > 0) {
+                    LiveBroadcastStatusPill(
+                        text = "${SportsRepository.toPersianDigits(liveCount)} زنده",
+                        compact = true
+                    )
+                }
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
+                TopBarActionCircle(
                     onClick = onOpenNotificationSettings,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("topbar_notifications_button")
+                    isActive = watchedCount > 0,
+                    testTag = "topbar_notifications_button"
                 ) {
                     BadgedBox(
                         badge = {
                             if (watchedCount > 0) {
                                 Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.offset(x = 6.dp, y = (-4).dp)
+                                    containerColor = LiveCrimson,
+                                    contentColor = Color.White,
+                                    modifier = Modifier.offset(x = 5.dp, y = (-5).dp)
                                 ) {
                                     Text(
                                         text = SportsRepository.toPersianDigits(watchedCount),
@@ -205,39 +243,37 @@ fun KhateBaziTopBar(
                             contentDescription = stringResource(R.string.cd_notification_settings),
                             tint = if (watchedCount > 0) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
 
-                IconButton(
+                TopBarActionCircle(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onRefreshClick()
                     },
                     enabled = !isRefreshing,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("topbar_refresh_button")
+                    isActive = isRefreshing,
+                    testTag = "topbar_refresh_button"
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = stringResource(R.string.cd_refresh),
-                        tint = if (isRefreshing) MaterialTheme.colorScheme.primary
+                        tint = if (isRefreshing) MaterialTheme.colorScheme.secondary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(19.dp)
                             .graphicsLayer {
                                 rotationZ = spinAngle
                             }
                     )
                 }
 
-                IconButton(
+                TopBarActionCircle(
                     onClick = onToggleTheme,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("topbar_theme_button")
+                    isActive = false,
+                    testTag = "topbar_theme_button"
                 ) {
                     AnimatedContent(
                         targetState = isDarkTheme,
@@ -250,17 +286,74 @@ fun KhateBaziTopBar(
                         Icon(
                             imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                             contentDescription = stringResource(R.string.cd_toggle_theme),
-                            tint = if (dark) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (dark) SolarGold else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
             }
         }
-        HorizontalDivider(
-            thickness = 0.6.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.24f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.30f else 0.16f),
+                            Color.Transparent
+                        )
+                    )
+                )
         )
+    }
+}
+
+@Composable
+private fun TopBarActionCircle(
+    onClick: () -> Unit,
+    isActive: Boolean,
+    testTag: String,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val isDark = LocalIsDarkTheme.current
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag(testTag)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isActive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.20f else 0.12f)
+                    } else if (isDark) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    color = if (isActive) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.55f else 0.65f)
+                    },
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
     }
 }
 
@@ -287,17 +380,29 @@ fun SportsBottomNavigation(
     modifier: Modifier = Modifier
 ) {
     val reducedMotion = rememberReducedMotionEnabled()
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-    val activeAccent = if (isDark) PlCyanAccent else PlPlum
-    val pillContainerColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+    val isDark = LocalIsDarkTheme.current
+
+    val dockBg = if (isDark) {
+        Color(0xFF141022).copy(alpha = 0.96f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+        Color.White.copy(alpha = 0.97f)
     }
-    val pillBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.10f)
+
+    val dockBorderBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                BeinVioletBright.copy(alpha = 0.36f),
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.05f)
+            )
+        )
     } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        Brush.verticalGradient(
+            colors = listOf(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.75f)
+            )
+        )
     }
 
     Box(
@@ -310,43 +415,33 @@ fun SportsBottomNavigation(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 520.dp)
+                .widthIn(max = 540.dp)
                 .testTag("persistent_bottom_nav_bar"),
-            shape = RoundedCornerShape(28.dp),
-            color = pillContainerColor,
-            shadowElevation = if (isDark) 10.dp else 8.dp,
-            border = BorderStroke(1.dp, pillBorderColor)
+            shape = RoundedCornerShape(30.dp),
+            color = dockBg,
+            shadowElevation = if (isDark) 16.dp else 10.dp,
+            border = BorderStroke(1.dp, dockBorderBrush)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .height(66.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AppTab.entries.forEach { tab ->
                     val selected = currentTab == tab
-                    val iconTint by animateColorAsState(
-                        targetValue = if (selected) {
-                            activeAccent
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+                    val contentTint by animateColorAsState(
+                        targetValue = when {
+                            selected -> Color.White
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                         },
                         animationSpec = tween(if (reducedMotion) 0 else 180),
                         label = "navIconTint"
                     )
-                    val itemBg by animateColorAsState(
-                        targetValue = if (selected) {
-                            activeAccent.copy(alpha = if (isDark) 0.14f else 0.11f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(if (reducedMotion) 0 else 200),
-                        label = "navItemPillBg"
-                    )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.07f else 1f,
+                        targetValue = if (selected) 1.08f else 1f,
                         animationSpec = if (reducedMotion) tween(0) else spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
@@ -359,8 +454,29 @@ fun SportsBottomNavigation(
                             .weight(1f)
                             .fillMaxSize()
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(itemBg)
+                            .clip(RoundedCornerShape(24.dp))
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(BeinVioletDeep, BeinViolet)
+                                            )
+                                        )
+                                        .border(
+                                            width = 0.9.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.34f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(24.dp)
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .bouncyClickable(pressedScale = 0.94f) {
                                 onSelectTab(tab)
                             }
@@ -375,7 +491,7 @@ fun SportsBottomNavigation(
                                 tab = tab,
                                 selected = selected,
                                 liveCount = liveCount,
-                                tint = iconTint,
+                                tint = contentTint,
                                 iconModifier = Modifier
                                     .size(21.dp)
                                     .graphicsLayer {
@@ -385,12 +501,23 @@ fun SportsBottomNavigation(
                             )
                             Text(
                                 text = tab.labelFa,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp
+                                ),
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
-                                color = iconTint,
+                                color = contentTint,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(14.dp)
+                                        .height(2.5.dp)
+                                        .clip(CircleShape)
+                                        .background(BroadcastCyan)
+                                )
+                            }
                         }
                     }
                 }
@@ -481,28 +608,28 @@ fun WatchSourceChooserSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "انتخاب سرور پخش",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = game.title,
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "از کدام سرور تماشا می‌کنی؟",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            BroadcastSectionHeader(
+                title = "انتخاب سرور پخش",
+                subtitle = "از میان سرورهای فعال کیفیت دلخواه را اجرا کن",
+                accentColors = listOf(BeinVioletBright, BroadcastCyan)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            StadiumGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentColor = MaterialTheme.colorScheme.primary,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Text(
+                    text = game.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             listOf(BroadcastSource.ANTEN, BroadcastSource.APARAT).forEach { source ->
                 val available = game.sources.containsKey(source)
@@ -511,28 +638,17 @@ fun WatchSourceChooserSheet(
                 } else {
                     MaterialTheme.colorScheme.secondary
                 }
-                Surface(
+                StadiumGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .bouncyClickable(enabled = available) { onSelectSource(source) }
                         .testTag("watch_source_${source.id}"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (available) {
-                        accentColor.copy(alpha = 0.12f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (available) accentColor.copy(alpha = 0.50f)
-                        else MaterialTheme.colorScheme.outlineVariant
-                    )
+                    shape = RoundedCornerShape(18.dp),
+                    accentColor = if (available) accentColor else null,
+                    onClick = if (available) ({ onSelectSource(source) }) else null,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -542,10 +658,20 @@ fun WatchSourceChooserSheet(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(
-                                        if (available) accentColor
-                                        else MaterialTheme.colorScheme.surfaceVariant
+                                        if (available) {
+                                            Brush.horizontalGradient(
+                                                listOf(accentColor, accentColor.copy(alpha = 0.78f))
+                                            )
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    MaterialTheme.colorScheme.surfaceVariant,
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                )
+                                            )
+                                        }
                                     )
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -555,13 +681,13 @@ fun WatchSourceChooserSheet(
                                     fontFamily = VazirmatnFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (available) Color(0xFF091203) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (available) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Column {
                                 Text(
                                     text = source.titleFa,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = if (available) {
                                         MaterialTheme.colorScheme.onSurface
                                     } else {
@@ -569,7 +695,7 @@ fun WatchSourceChooserSheet(
                                     }
                                 )
                                 Text(
-                                    text = if (available) "آمادهٔ پخش با کیفیت مستقیم" else "در این سرور در دسترس نیست",
+                                    text = if (available) "آمادهٔ پخش مستقیم HD" else "در این سرور در دسترس نیست",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -577,11 +703,20 @@ fun WatchSourceChooserSheet(
                         }
 
                         if (available) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = null,
-                                tint = accentColor
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(accentColor.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -600,10 +735,12 @@ fun NotificationSettingsSheet(
     onSendTestNotification: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = PlBroadcastDeepPlum,
-        contentColor = Color.White
+        containerColor = if (isDark) Color(0xFF120E1E) else MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier
@@ -613,45 +750,41 @@ fun NotificationSettingsSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Premier League Broadcast Sheet Header Card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = PlBroadcastDarkPurple,
-                border = BorderStroke(1.dp, PlBroadcastBrightPurple.copy(alpha = 0.65f)),
-                modifier = Modifier.fillMaxWidth()
+            StadiumGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                accentColor = MaterialTheme.colorScheme.primary
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(3.5.dp)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(PlBroadcastBrightPurple, PlCyanAccent, PlBroadcastBrightPurple)
+                                    listOf(BeinVioletDeep, BeinVioletBright, BroadcastCyan)
                                 )
                             )
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "BROADCAST ALERTS",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    letterSpacing = 1.sp
-                                ),
+                                text = "MATCH ALERTS",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
                                 fontWeight = FontWeight.Black,
-                                color = PlCyanAccent
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "اعلان‌ها و یادآور بازی‌ها",
+                                text = "اعلان‌ها و یادآور مسابقات",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Black,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         Switch(
@@ -661,9 +794,7 @@ fun NotificationSettingsSheet(
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
-                                checkedTrackColor = PlBroadcastBrightPurple,
-                                uncheckedThumbColor = Color.White.copy(alpha = 0.72f),
-                                uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
                             ),
                             modifier = Modifier.testTag("notifications_master_switch")
                         )
@@ -672,158 +803,172 @@ fun NotificationSettingsSheet(
             }
 
             Text(
-                text = "زنگولهٔ هر بازی را در نتایج یا جزئیات بزن تا یادآور شروع و گل‌های زنده برایت ارسال شود.",
+                text = "زنگولهٔ هر بازی را در بخش نتایج یا جزئیات بزن تا یادآور شروع و گل‌های زنده برایت ارسال شود.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.74f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (notificationSettings.enabled) {
-                HorizontalDivider(thickness = 0.8.dp, color = Color.White.copy(alpha = 0.14f))
-
-                Row(
+                StadiumGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(14.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "یادآور شروع بازی",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "اعلان پیش از سوت آغاز مسابقه",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.68f)
-                        )
-                    }
-                    Switch(
-                        checked = notificationSettings.notifyOnKickoff,
-                        onCheckedChange = {
-                            onUpdateSettings(notificationSettings.copy(notifyOnKickoff = it))
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PlBroadcastBrightPurple,
-                            uncheckedThumbColor = Color.White.copy(alpha = 0.72f),
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
-                        ),
-                        modifier = Modifier.testTag("notifications_kickoff_switch")
-                    )
-                }
-
-                if (notificationSettings.notifyOnKickoff) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "زمان ارسال یادآور:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PlCyanAccent
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.28f))
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            listOf(
-                                0 to "لحظهٔ شروع",
-                                5 to "۵ دقیقه قبل",
-                                15 to "۱۵ دقیقه قبل"
-                            ).forEach { (minutes, label) ->
-                                val selected = notificationSettings.kickoffLeadMinutes == minutes
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (selected) PlBroadcastBrightPurple else Color.Transparent,
-                                    border = if (selected) BorderStroke(0.8.dp, PlCyanAccent.copy(alpha = 0.65f)) else null,
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "یادآور شروع بازی",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "اعلان پیش از سوت آغاز مسابقه",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = notificationSettings.notifyOnKickoff,
+                                onCheckedChange = {
+                                    onUpdateSettings(notificationSettings.copy(notifyOnKickoff = it))
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                ),
+                                modifier = Modifier.testTag("notifications_kickoff_switch")
+                            )
+                        }
+
+                        if (notificationSettings.notifyOnKickoff) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "زمان ارسال یادآور:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .clickable {
-                                            onUpdateSettings(
-                                                notificationSettings.copy(kickoffLeadMinutes = minutes)
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(
+                                        0 to "لحظهٔ شروع",
+                                        5 to "۵ دقیقه قبل",
+                                        15 to "۱۵ دقیقه قبل"
+                                    ).forEach { (minutes, label) ->
+                                        val selected = notificationSettings.kickoffLeadMinutes == minutes
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (selected) {
+                                                        Brush.horizontalGradient(listOf(BeinVioletDeep, BeinViolet))
+                                                    } else {
+                                                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                                    }
+                                                )
+                                                .clickable {
+                                                    onUpdateSettings(
+                                                        notificationSettings.copy(kickoffLeadMinutes = minutes)
+                                                    )
+                                                }
+                                                .testTag("lead_minutes_$minutes")
+                                                .padding(vertical = 9.dp, horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1
                                             )
                                         }
-                                        .testTag("lead_minutes_$minutes")
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Black else FontWeight.Medium,
-                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
-                                    )
+                                    }
                                 }
                             }
+                        }
+
+                        HorizontalDivider(
+                            thickness = 0.8.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "تغییر نتیجه و گل‌های زنده",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "اعلان فوری هنگام ثبت گل یا پایان بازی",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = notificationSettings.notifyOnScoreChange,
+                                onCheckedChange = {
+                                    onUpdateSettings(notificationSettings.copy(notifyOnScoreChange = it))
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                ),
+                                modifier = Modifier.testTag("notifications_score_switch")
+                            )
                         }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "تغییر نتیجه و گل‌های زنده",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "اعلان فوری هنگام ثبت گل یا پایان بازی",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.68f)
-                        )
-                    }
-                    Switch(
-                        checked = notificationSettings.notifyOnScoreChange,
-                        onCheckedChange = {
-                            onUpdateSettings(notificationSettings.copy(notifyOnScoreChange = it))
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PlBroadcastBrightPurple,
-                            uncheckedThumbColor = Color.White.copy(alpha = 0.72f),
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f)
-                        ),
-                        modifier = Modifier.testTag("notifications_score_switch")
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.Transparent,
-                    border = BorderStroke(1.dp, PlBroadcastBrightPurple.copy(alpha = 0.85f)),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(PlBroadcastDarkPurple, Color(0xFF5A1682), PlBroadcastDarkPurple)
+                                listOf(BeinVioletDeep, BeinViolet, Color(0xFF7C3AED))
                             )
                         )
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.24f),
+                            RoundedCornerShape(16.dp)
+                        )
                         .clickable(onClick = onSendTestNotification)
-                        .testTag("test_notification_button")
+                        .testTag("test_notification_button"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.NotificationsActive,
                             contentDescription = null,
-                            tint = PlCyanAccent,
+                            tint = BroadcastCyan,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "ارسال اعلان آزمایشی",
                             style = MaterialTheme.typography.labelLarge,
@@ -835,24 +980,18 @@ fun NotificationSettingsSheet(
             }
 
             if (watchedMatches.isNotEmpty()) {
-                HorizontalDivider(thickness = 0.8.dp, color = Color.White.copy(alpha = 0.14f))
-                Text(
-                    text = "مسابقات دنبال‌شده (${SportsRepository.toPersianDigits(watchedMatches.size)})",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = PlCyanAccent
+                BroadcastSectionHeader(
+                    title = "مسابقات دنبال‌شده",
+                    badgeText = SportsRepository.toPersianDigits(watchedMatches.size)
                 )
                 watchedMatches.forEach { watched ->
-                    Surface(
+                    StadiumGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = PlBroadcastDarkPurple.copy(alpha = 0.75f),
-                        border = BorderStroke(0.8.dp, PlBroadcastBrightPurple.copy(alpha = 0.45f))
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -861,12 +1000,12 @@ fun NotificationSettingsSheet(
                                     text = "${watched.hostName} ـ ${watched.guestName}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = watched.leagueTitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.68f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton(
@@ -878,7 +1017,7 @@ fun NotificationSettingsSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.NotificationsOff,
                                     contentDescription = stringResource(R.string.cd_unwatch_match),
-                                    tint = Color.White.copy(alpha = 0.80f)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

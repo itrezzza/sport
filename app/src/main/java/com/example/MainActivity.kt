@@ -63,7 +63,9 @@ import com.example.ui.components.KeepActivityScreenOnEffect
 import com.example.ui.components.KhateBaziBottomBar
 import com.example.ui.components.KhateBaziTopBar
 import com.example.ui.components.NotificationSettingsSheet
+import androidx.compose.ui.graphics.Color
 import com.example.ui.components.PictureInPictureVideoStage
+import com.example.ui.components.StadiumAtmosphericBackdrop
 import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.components.TabIconWithLiveBadge
 import com.example.ui.components.WatchSourceChooserSheet
@@ -279,13 +281,13 @@ private fun KhateBaziMainContent(viewModel: SportsViewModel) {
         return
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    StadiumAtmosphericBackdrop(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavigationRail = maxWidth >= 600.dp
 
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 topBar = {
                     TopBarHost(

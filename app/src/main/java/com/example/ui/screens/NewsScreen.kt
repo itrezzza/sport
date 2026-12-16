@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,15 +28,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -58,20 +60,23 @@ import com.example.R
 import com.example.data.model.NewsArticle
 import com.example.data.model.StoryUiState
 import com.example.data.network.SportsRepository
+import com.example.ui.components.BroadcastSectionHeader
 import com.example.ui.components.CinematicNewsHeroSlider
 import com.example.ui.components.EmptyCrestLottie
 import com.example.ui.components.LiveScoresPullRefreshIndicator
 import com.example.ui.components.MatchSkeletonLoader
 import com.example.ui.components.MatchSkeletonVariant
 import com.example.ui.components.NewsCoverImage
-import com.example.ui.components.PlCyanAccent
-import com.example.ui.components.PlPlum
-import com.example.ui.components.PremierLeagueSectionTick
+import com.example.ui.components.StadiumGlassCard
 import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.bouncyClickable
 import com.example.ui.components.cleanPublishedTime
+import com.example.ui.theme.BeinViolet
+import com.example.ui.theme.BeinVioletBright
+import com.example.ui.theme.BeinVioletDeep
+import com.example.ui.theme.BroadcastCyan
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MidnightBg
-import com.example.ui.theme.MidnightBorder
 import com.example.ui.viewmodel.NewsUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,6 +117,7 @@ fun NewsScreen(
 
     val pullRefreshState = rememberPullToRefreshState()
     val hasAnyLoaded = allArticles.isNotEmpty() || sliderArticles.isNotEmpty()
+    val isDark = LocalIsDarkTheme.current
 
     PullToRefreshBox(
         isRefreshing = newsState.isLoading && hasAnyLoaded,
@@ -150,31 +156,34 @@ fun NewsScreen(
                     }
                 } else if (heroArticles.isEmpty() && allArticles.isEmpty()) {
                     item(key = "news_empty") {
-                        Surface(
+                        StadiumGlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
                             shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            contentPadding = PaddingValues(28.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(28.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                EmptyCrestLottie(size = 64.dp)
+                                EmptyCrestLottie(size = 62.dp)
                                 Text(
                                     text = newsState.errorMessage ?: "خبری پیدا نشد.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
-                                OutlinedButton(
+                                Button(
                                     onClick = onRefreshClick,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = Color.White
+                                    )
                                 ) {
-                                    Text("تلاش دوباره", style = MaterialTheme.typography.labelLarge)
+                                    Text("تلاش دوباره", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -212,53 +221,45 @@ fun NewsScreen(
                     val totalRemaining = feedArticles.size + if (leadFeatureArticle != null) 1 else 0
                     if (totalRemaining > 0) {
                         item(key = "news_feed_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    PremierLeagueSectionTick()
-                                    Text(
-                                        text = "آخرین خبرها",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Black,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "${SportsRepository.toPersianDigits(totalRemaining)} خبر",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-
-                                    IconButton(
-                                        onClick = onRefreshClick,
-                                        enabled = !newsState.isLoading,
+                            BroadcastSectionHeader(
+                                title = "آخرین خبرها",
+                                badgeText = "${SportsRepository.toPersianDigits(totalRemaining)} خبر",
+                                accentColors = listOf(BeinVioletBright, BroadcastCyan),
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                trailing = {
+                                    Box(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
-                                            .testTag("news_refresh_button")
+                                            .clip(CircleShape)
+                                            .clickable(enabled = !newsState.isLoading, onClick = onRefreshClick)
+                                            .testTag("news_refresh_button"),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Refresh,
-                                            contentDescription = "به‌روزرسانی اخبار",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(19.dp)
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                                                    else MaterialTheme.colorScheme.surface
+                                                )
+                                                .border(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                                    CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = "به‌روزرسانی اخبار",
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
-                            }
+                            )
                         }
 
                         if (leadFeatureArticle != null) {
@@ -334,22 +335,19 @@ private fun EditorialLeadFeatureCard(
 ) {
     val publishedTime = article.cleanPublishedTime()
 
-    Surface(
+    StadiumGlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
             .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
             .testTag("news_card_${article.id}"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+        shape = RoundedCornerShape(24.dp),
+        accentColor = MaterialTheme.colorScheme.primary
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(184.dp)
+                    .height(190.dp)
             ) {
                 NewsCoverImage(
                     imageUrl = article.imageUrl,
@@ -362,13 +360,29 @@ private fun EditorialLeadFeatureCard(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.14f),
+                                    Color.Black.copy(alpha = 0.16f),
                                     Color.Transparent,
-                                    Color.Black.copy(alpha = 0.44f)
+                                    Color(0xFF090710).copy(alpha = 0.62f)
                                 )
                             )
                         )
                 )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFF17102B).copy(alpha = 0.85f),
+                    border = BorderStroke(0.8.dp, BroadcastCyan.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = "گزارش ویژه",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = BroadcastCyan,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             Column(
@@ -397,7 +411,9 @@ private fun EditorialLeadFeatureCard(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -409,7 +425,7 @@ private fun EditorialLeadFeatureCard(
                             Icon(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
@@ -422,26 +438,27 @@ private fun EditorialLeadFeatureCard(
                         Spacer(modifier = Modifier.width(1.dp))
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = PlPlum
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Brush.horizontalGradient(listOf(BeinVioletDeep, BeinViolet)))
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "ادامه خبر",
+                                text = "مطالعه خبر",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = PlCyanAccent
+                                color = Color.White
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
-                                tint = PlCyanAccent,
-                                modifier = Modifier.size(12.dp)
+                                tint = BroadcastCyan,
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
@@ -459,21 +476,16 @@ private fun NewsEditorialCard(
 ) {
     val publishedTime = article.cleanPublishedTime()
 
-    Surface(
+    StadiumGlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
             .bouncyClickable(pressedScale = 0.98f, onClick = onClick)
             .testTag("news_card_${article.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.62f))
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(11.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -481,9 +493,9 @@ private fun NewsEditorialCard(
                 imageUrl = article.imageUrl,
                 contentDescription = article.title,
                 modifier = Modifier
-                    .width(108.dp)
-                    .height(86.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .width(112.dp)
+                    .height(88.dp)
+                    .clip(RoundedCornerShape(15.dp))
             )
 
             Column(
@@ -517,7 +529,7 @@ private fun NewsEditorialCard(
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -556,7 +568,7 @@ fun NewsReaderModal(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(290.dp)
+                    .height(296.dp)
             ) {
                 NewsCoverImage(
                     imageUrl = article.imageUrl,
@@ -569,7 +581,7 @@ fun NewsReaderModal(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Black.copy(alpha = 0.50f),
                                     Color.Transparent,
                                     MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
                                     MaterialTheme.colorScheme.background
@@ -588,8 +600,8 @@ fun NewsReaderModal(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MidnightBg.copy(alpha = 0.74f),
-                        border = BorderStroke(0.8.dp, MidnightBorder)
+                        color = MidnightBg.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
                     ) {
                         IconButton(
                             onClick = onClose,
@@ -614,22 +626,28 @@ fun NewsReaderModal(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (publishedTime.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Schedule,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = publishedTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = publishedTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
 
@@ -641,17 +659,17 @@ fun NewsReaderModal(
                 )
 
                 if (article.summary.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    StadiumGlassCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        accentColor = MaterialTheme.colorScheme.primary
                     ) {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Box(
                                 modifier = Modifier
                                     .width(4.dp)
-                                    .height(74.dp)
-                                    .background(MaterialTheme.colorScheme.primary)
+                                    .height(78.dp)
+                                    .background(Brush.verticalGradient(listOf(BeinVioletBright, BroadcastCyan)))
                             )
                             Text(
                                 text = article.summary,
@@ -676,7 +694,7 @@ fun NewsReaderModal(
                 } else if (articleBody.isNotBlank()) {
                     Text(
                         text = SportsRepository.toPersianDigits(articleBody),
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 29.sp),
+                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 30.sp),
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }

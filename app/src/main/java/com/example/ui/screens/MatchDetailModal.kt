@@ -85,10 +85,15 @@ import com.example.ui.components.PlCyanAccent
 import com.example.ui.components.PlPlum
 import com.example.ui.components.PremierLeagueHeroScoreboard
 import com.example.ui.components.ScoreboardSize
+import com.example.ui.components.StadiumAtmosphericBackdrop
+import com.example.ui.components.StadiumGlassCard
 import com.example.ui.components.TeamLogo
 import com.example.ui.components.bouncyClickable
 import com.example.ui.components.rememberReducedMotionEnabled
 import com.example.ui.theme.AmberCard
+import com.example.ui.theme.BeinViolet
+import com.example.ui.theme.BeinVioletBright
+import com.example.ui.theme.BeinVioletDeep
 import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.ElectricLime
 import com.example.ui.theme.GoldMotm
@@ -116,11 +121,10 @@ fun MatchDetailModal(
 
     BackHandler { onClose() }
 
-    Surface(
+    StadiumAtmosphericBackdrop(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures { } },
-        color = MaterialTheme.colorScheme.background
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
         LazyColumn(
             modifier = Modifier
@@ -149,8 +153,8 @@ fun MatchDetailModal(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
                             ) {
                                 IconButton(
                                     onClick = onClose,
@@ -166,9 +170,11 @@ fun MatchDetailModal(
                                 }
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = PlPlum
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Brush.horizontalGradient(listOf(BeinVioletDeep, BeinViolet)))
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = state.leagueTitle.ifBlank { "مرکز مسابقه" },
@@ -176,18 +182,18 @@ fun MatchDetailModal(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
                             Surface(
                                 shape = CircleShape,
-                                color = if (isWatched) PlPlum else MaterialTheme.colorScheme.surface,
+                                color = if (isWatched) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
                                 border = BorderStroke(
-                                    0.8.dp,
-                                    if (isWatched) PlCyanAccent.copy(alpha = 0.7f)
-                                    else MaterialTheme.colorScheme.outlineVariant
+                                    1.dp,
+                                    if (isWatched) BroadcastCyan.copy(alpha = 0.75f)
+                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
                                 )
                             ) {
                                 IconButton(
@@ -200,7 +206,7 @@ fun MatchDetailModal(
                                         imageVector = if (isWatched) Icons.Rounded.NotificationsActive
                                         else Icons.Outlined.NotificationsNone,
                                         contentDescription = stringResource(R.string.cd_match_notifications),
-                                        tint = if (isWatched) PlCyanAccent
+                                        tint = if (isWatched) Color.White
                                         else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -251,44 +257,42 @@ fun MatchDetailModal(
                 }
             }
 
-            // Premier League Plum Segmented Tabs
+            // Stadium Noir Segmented Tabs
             item(key = "detail_tabs") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                StadiumGlassCard(
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(5.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         DetailTab.entries.forEach { tab ->
                             val selected = state.activeTab == tab
-                            val pillColor by animateColorAsState(
-                                targetValue = if (selected) PlPlum else Color.Transparent,
-                                animationSpec = tween(200),
-                                label = "detailTabPill"
-                            )
                             val labelColor by animateColorAsState(
-                                targetValue = if (selected) PlCyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                 animationSpec = tween(200),
                                 label = "detailTabText"
                             )
-                            Surface(
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) {
+                                            Brush.horizontalGradient(listOf(BeinVioletDeep, BeinViolet))
+                                        } else {
+                                            Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                        }
+                                    )
                                     .bouncyClickable(pressedScale = 0.96f) {
                                         onSelectTab(tab)
                                     }
                                     .testTag("detail_tab_${tab.name.lowercase()}"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = pillColor
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = tab.labelFa,

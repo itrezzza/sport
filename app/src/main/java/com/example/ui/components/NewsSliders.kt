@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,7 +51,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.NewsArticle
-import com.example.ui.theme.ElectricLime
+import com.example.ui.theme.BeinViolet
+import com.example.ui.theme.BeinVioletBright
+import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.MidnightBg
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -118,15 +121,15 @@ fun CinematicNewsHeroSlider(
                 repeat(articles.size) { index ->
                     val isActive = index == pagerState.currentPage
                     val dotWidth by animateDpAsState(
-                        targetValue = if (isActive) 22.dp else 6.dp,
+                        targetValue = if (isActive) 26.dp else 7.dp,
                         animationSpec = tween(if (reducedMotion) 0 else 220),
                         label = "heroDotWidth"
                     )
                     val dotColor by animateColorAsState(
                         targetValue = if (isActive) {
-                            MaterialTheme.colorScheme.primary
+                            BeinViolet
                         } else {
-                            MaterialTheme.colorScheme.outlineVariant
+                            MaterialTheme.colorScheme.outline
                         },
                         animationSpec = tween(if (reducedMotion) 0 else 220),
                         label = "heroDotColor"
@@ -134,9 +137,15 @@ fun CinematicNewsHeroSlider(
                     Box(
                         modifier = Modifier
                             .width(dotWidth)
-                            .height(6.dp)
+                            .height(5.dp)
                             .clip(CircleShape)
-                            .background(dotColor)
+                            .background(
+                                if (isActive) {
+                                    Brush.horizontalGradient(listOf(BeinViolet, BroadcastCyan))
+                                } else {
+                                    Brush.horizontalGradient(listOf(dotColor, dotColor))
+                                }
+                            )
                             .clickable {
                                 scope.launch {
                                     pagerState.animateScrollToPage(
@@ -161,22 +170,34 @@ private fun ClassicNewsHeroSlideCard(
     article: NewsArticle,
     onClick: () -> Unit
 ) {
+    val publishedTime = article.cleanPublishedTime()
+    val cardShape = RoundedCornerShape(26.dp)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(cardShape)
             .bouncyClickable(pressedScale = 0.985f, onClick = onClick)
             .testTag("news_hero_card_${article.id}"),
-        shape = RoundedCornerShape(26.dp),
+        shape = cardShape,
         color = MidnightBg,
-        shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
+        shadowElevation = 12.dp,
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    BeinViolet.copy(alpha = 0.30f),
+                    Color.Transparent
+                )
+            )
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(252.dp)
+                .height(258.dp)
         ) {
             NewsCoverImage(
                 imageUrl = article.imageUrl,
@@ -190,31 +211,55 @@ private fun ClassicNewsHeroSlideCard(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to Color.Transparent,
-                                0.45f to Color.Transparent,
-                                0.72f to MidnightBg.copy(alpha = 0.78f),
-                                1f to MidnightBg.copy(alpha = 0.97f)
+                                0f to Color(0xFF090710).copy(alpha = 0.45f),
+                                0.38f to Color.Transparent,
+                                0.68f to Color(0xFF0A0714).copy(alpha = 0.78f),
+                                1f to Color(0xFF090710).copy(alpha = 0.98f)
                             )
                         )
                     )
             )
 
-            Text(
-                text = article.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp,
-                    lineHeight = 27.sp
-                ),
-                fontWeight = FontWeight.Black,
-                color = Color.White,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 18.dp)
-                    .testTag("news_hero_title_${article.id}")
-            )
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 27.sp
+                    ),
+                    fontWeight = FontWeight.Black,
+                    color = Color.White,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("news_hero_title_${article.id}")
+                )
+
+                if (publishedTime.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = BroadcastCyan,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = publishedTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.86f)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -262,8 +307,8 @@ internal fun NewsMinimalPlaceholder(
         modifier = modifier.background(
             Brush.linearGradient(
                 listOf(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    Color(0xFF1F1338),
+                    Color(0xFF120D22)
                 )
             )
         ),
@@ -272,8 +317,8 @@ internal fun NewsMinimalPlaceholder(
         Icon(
             imageVector = Icons.Rounded.Newspaper,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-            modifier = Modifier.size(26.dp)
+            tint = BeinVioletBright.copy(alpha = 0.80f),
+            modifier = Modifier.size(28.dp)
         )
     }
 }

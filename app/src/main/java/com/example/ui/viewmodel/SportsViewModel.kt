@@ -1198,7 +1198,18 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
             val allMatches = leagues.flatMap { league ->
                 league.matches.map { match ->
-                    Triple(league.title, match, normalizeFa(match.host.name) to normalizeFa(match.guest.name))
+                    Triple(league, match, normalizeFa(match.host.name) to normalizeFa(match.guest.name))
+                }
+            }
+            val leagueByNormalizedTitle = leagues.associateBy { normalizeFa(it.title) }
+
+            fun inferSportId(title: String, leagueTitle: String): Int {
+                val combined = normalizeFa("$leagueTitle $title").lowercase()
+                return when {
+                    combined.contains("والیبال") || combined.contains("volleyball") -> 2
+                    combined.contains("بسکتبال") || combined.contains("nba") || combined.contains("یورولیگ") || combined.contains("basketball") -> 3
+                    combined.contains("فوتسال") || combined.contains("futsal") -> 4
+                    else -> 1
                 }
             }
 
@@ -1207,7 +1218,11 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 val normTitle = normalizeFa(game.title)
                 var hLogo = game.hostLogoUrl
                 var gLogo = game.guestLogoUrl
+                var hName = game.hostName
+                var gName = game.guestName
                 var leagueName = game.leagueTitle
+                var leagueLogo = game.leagueLogoUrl
+                var sportId = game.sportId
                 var kickoffTime = game.time
                 var isLive = if (game.isTomorrow) false else game.isLive
 
@@ -1219,7 +1234,11 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
                 if (strictMatch != null) {
                     val (matchedLeague, strictScoreMatch, _) = strictMatch
-                    if (leagueName.isBlank()) leagueName = matchedLeague
+                    if (leagueName.isBlank()) leagueName = matchedLeague.title
+                    if (leagueLogo.isBlank() && matchedLeague.logoUrl.isNotBlank()) leagueLogo = matchedLeague.logoUrl
+                    sportId = matchedLeague.sport
+                    if (hName.isBlank()) hName = strictScoreMatch.host.name
+                    if (gName.isBlank()) gName = strictScoreMatch.guest.name
                     if (hLogo.isBlank()) hLogo = strictScoreMatch.host.logoUrl
                     if (gLogo.isBlank()) gLogo = strictScoreMatch.guest.logoUrl
 
@@ -1252,6 +1271,21 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                             isLive = false
                         }
                     }
+                } else if (leagueLogo.isBlank() && leagueName.isNotBlank()) {
+                    val normLeague = normalizeFa(leagueName)
+                    val matchedLeague = leagueByNormalizedTitle[normLeague]
+                        ?: leagues.firstOrNull { lg ->
+                            val candidate = normalizeFa(lg.title)
+                            candidate.isNotBlank() && (candidate.contains(normLeague) || normLeague.contains(candidate))
+                        }
+                    if (matchedLeague != null) {
+                        if (matchedLeague.logoUrl.isNotBlank()) leagueLogo = matchedLeague.logoUrl
+                        sportId = matchedLeague.sport
+                    } else {
+                        sportId = inferSportId(game.title, leagueName)
+                    }
+                } else if (sportId == 1) {
+                    sportId = inferSportId(game.title, leagueName)
                 }
 
                 if (isLive && SportsRepository.isTehranKickoffTooFarInFutureToBeLive(
@@ -1269,7 +1303,11 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                     isTomorrow = !isLive && game.isTomorrow,
                     hostLogoUrl = hLogo,
                     guestLogoUrl = gLogo,
+                    hostName = hName,
+                    guestName = gName,
                     leagueTitle = leagueName,
+                    leagueLogoUrl = leagueLogo,
+                    sportId = sportId,
                     newsPhotoUrl = ""
                 )
             }

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_bein_launcher_mark"
+        android:drawable="@drawable/ic_be_launcher_mark_1797375674707"
         android:gravity="center" />
 </layer-list>

@@ -51,12 +51,15 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.StoryItem
 import com.example.data.model.StoryUiState
+import com.example.ui.components.BroadcastSectionHeader
 import com.example.ui.components.NewsCoverImage
 import com.example.ui.components.PlBroadcastBrightPurple
 import com.example.ui.components.PlCyanAccent
 import com.example.ui.components.PlPlum
-import com.example.ui.components.PremierLeagueSectionTick
+import com.example.ui.components.StadiumFilterPill
 import com.example.ui.components.bouncyClickable
+import com.example.ui.theme.BeinVioletBright
+import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.MidnightBg
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -113,35 +116,21 @@ fun NewsStoryStripSection(
             .testTag("news_story_strip_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Minimal Section Header: «استوری» (no redirect CTA)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PremierLeagueSectionTick()
-                Text(
-                    text = stringResource(R.string.story_section_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Black,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-
-            if (storyState.isRefreshing || storyState.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = accentColor
-                )
-            }
-        }
+        // Section Header: «استوری» (no redirect CTA)
+        BroadcastSectionHeader(
+            title = stringResource(R.string.story_section_title),
+            accentColors = listOf(StoryRingWarm, BeinVioletBright, BroadcastCyan),
+            modifier = Modifier.padding(horizontal = 16.dp),
+            trailing = if (storyState.isRefreshing || storyState.isLoading) {
+                {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            } else null
+        )
 
         // Dynamic API filter chips right in the story strip when available
         if (storyState.chips.isNotEmpty()) {
@@ -154,20 +143,10 @@ fun NewsStoryStripSection(
             ) {
                 item(key = "strip_chip_all") {
                     val selected = storyState.selectedChipId == null
-                    FilterChip(
+                    StadiumFilterPill(
+                        label = stringResource(R.string.story_chip_all),
                         selected = selected,
                         onClick = { onSelectChip(null) },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.story_chip_all),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("news_story_chip_all")
@@ -175,20 +154,10 @@ fun NewsStoryStripSection(
                 }
                 items(storyState.chips, key = { "strip_chip_${it.id}" }) { chip ->
                     val selected = storyState.selectedChipId == chip.id
-                    FilterChip(
+                    StadiumFilterPill(
+                        label = chip.title,
                         selected = selected,
                         onClick = { onSelectChip(chip.id) },
-                        label = {
-                            Text(
-                                text = chip.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("news_story_chip_${chip.id}")

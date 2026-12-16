@@ -31,6 +31,7 @@ data class SportsSpacingTokens(
 )
 
 val LocalSportsSpacing = staticCompositionLocalOf { SportsSpacingTokens() }
+val LocalIsDarkTheme = staticCompositionLocalOf { true }
 
 val MaterialTheme.sportsSpacing: SportsSpacingTokens
     @Composable
@@ -38,12 +39,12 @@ val MaterialTheme.sportsSpacing: SportsSpacingTokens
     get() = LocalSportsSpacing.current
 
 private val BroadcastDarkColorScheme = darkColorScheme(
-    primary = EmeraldNeon,
-    onPrimary = Color(0xFF042114),
-    primaryContainer = EmeraldContainerDark,
-    onPrimaryContainer = OnEmeraldContainerDark,
+    primary = BeinViolet,
+    onPrimary = Color.White,
+    primaryContainer = BeinVioletContainerDark,
+    onPrimaryContainer = OnBeinVioletContainerDark,
     secondary = BroadcastCyan,
-    onSecondary = Color(0xFF06162E),
+    onSecondary = Color(0xFF041A24),
     secondaryContainer = BroadcastCyanContainerDark,
     onSecondaryContainer = BroadcastCyan,
     tertiary = LiveCrimson,
@@ -60,16 +61,16 @@ private val BroadcastDarkColorScheme = darkColorScheme(
     surfaceContainerHigh = MidnightSurfaceVariant,
     surfaceContainerHighest = MidnightSurfaceElevated,
     outline = MidnightBorder,
-    outlineVariant = Color(0xFF1E293B),
+    outlineVariant = Color(0xFF211B33),
     error = LiveCrimson,
     onError = Color.White
 )
 
 private val EditorialLightColorScheme = lightColorScheme(
-    primary = EmeraldLight,
+    primary = BeinVioletLight,
     onPrimary = Color.White,
-    primaryContainer = EmeraldContainerLight,
-    onPrimaryContainer = OnEmeraldContainerLight,
+    primaryContainer = BeinVioletContainerLight,
+    onPrimaryContainer = OnBeinVioletContainerLight,
     secondary = BroadcastCyanLight,
     onSecondary = Color.White,
     secondaryContainer = BroadcastCyanContainerLight,
@@ -85,20 +86,20 @@ private val EditorialLightColorScheme = lightColorScheme(
     surfaceVariant = DaylightSurfaceVariant,
     onSurfaceVariant = InkMutedLight,
     surfaceContainer = DaylightSurface,
-    surfaceContainerHigh = Color(0xFFF1F5F9),
+    surfaceContainerHigh = Color(0xFFF0ECF9),
     surfaceContainerHighest = DaylightSurfaceVariant,
     outline = DaylightBorder,
-    outlineVariant = Color(0xFFE2E8F0),
+    outlineVariant = Color(0xFFE7E2F4),
     error = LiveCrimsonLight,
     onError = Color.White
 )
 
 val KhateBaziShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable
@@ -150,7 +151,10 @@ fun KhateBaziTheme(
     val targetScheme = if (darkTheme) BroadcastDarkColorScheme else EditorialLightColorScheme
     val animatedScheme = rememberAnimatedColorScheme(targetScheme)
 
-    CompositionLocalProvider(LocalSportsSpacing provides SportsSpacingTokens()) {
+    CompositionLocalProvider(
+        LocalSportsSpacing provides SportsSpacingTokens(),
+        LocalIsDarkTheme provides darkTheme
+    ) {
         MaterialTheme(
             colorScheme = animatedScheme,
             typography = KhateBaziTypography,

@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -82,8 +83,6 @@ private data class FeaturedSlideItem(
     val leagueLabel: String = "",
     val isLive: Boolean,
     val imageUrl: String,
-    val hostName: String = "",
-    val guestName: String = "",
     val hostLogoUrl: String = "",
     val guestLogoUrl: String = "",
     val sources: List<BroadcastSource> = emptyList(),
@@ -98,9 +97,11 @@ fun FeaturedMatchSlider(
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
 
     val slides = remember(games) {
         val antenGames = games.filter { it.sources.containsKey(BroadcastSource.ANTEN) }
+            .ifEmpty { games }
         val rankedGames = antenGames.sortedByDescending { game ->
             var score = 0
             if (game.posterUrl.isNotBlank()) score += 10
@@ -110,18 +111,12 @@ fun FeaturedMatchSlider(
             score
         }
         rankedGames.take(6).map { game ->
-            val parts = game.title.split('-', '–', '—')
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-            val hostName = parts.getOrNull(0).orEmpty()
-            val guestName = parts.getOrNull(1).orEmpty()
-
             val displayClock = SportsRepository.resolveBestDisplayClockTime(game.time)
                 .ifBlank { SportsRepository.toPersianDigits(game.time) }
             val slideSubtitle = when {
-                game.isTomorrow && displayClock.isNotBlank() -> "فردا · ساعت $displayClock"
+                game.isTomorrow && displayClock.isNotBlank() -> "فردا · $displayClock"
                 game.isTomorrow -> "پخش فردا"
-                displayClock.isNotBlank() -> "ساعت $displayClock"
+                displayClock.isNotBlank() -> displayClock
                 else -> "پخش امروز"
             }
             FeaturedSlideItem(
@@ -131,8 +126,6 @@ fun FeaturedMatchSlider(
                 leagueLabel = game.leagueTitle,
                 isLive = game.isLive,
                 imageUrl = game.posterUrl,
-                hostName = hostName,
-                guestName = guestName,
                 hostLogoUrl = game.hostLogoUrl,
                 guestLogoUrl = game.guestLogoUrl,
                 sources = game.sources.keys.toList(),
@@ -146,9 +139,9 @@ fun FeaturedMatchSlider(
             Box(
                 modifier = modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(24.dp))
+                    .padding(horizontal = 12.dp)
+                    .aspectRatio(16f / 9.2f)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 PosterShimmerOverlay(modifier = Modifier.fillMaxSize())
@@ -176,12 +169,12 @@ fun FeaturedMatchSlider(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            pageSpacing = 12.dp,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            pageSpacing = 10.dp,
             beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxWidth()
@@ -228,15 +221,18 @@ fun FeaturedMatchSlider(
                         label = "posterDotWidth"
                     )
                     val dotColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outline,
+                        targetValue = if (selected) {
+                            if (isDark) PlCyanAccent else PlPlum
+                        } else {
+                            MaterialTheme.colorScheme.outline
+                        },
                         animationSpec = tween(250),
                         label = "posterDotColor"
                     )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
-                            .height(5.dp)
+                            .height(4.5.dp)
                             .width(dotWidth)
                             .clip(CircleShape)
                             .background(dotColor)
@@ -282,29 +278,31 @@ private fun FeaturedPosterCard(
         )
     } else null
 
+    val cardShape = RoundedCornerShape(18.dp)
+
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 480.dp)
+                .widthIn(max = 500.dp)
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f)
+                .aspectRatio(16f / 9.2f)
                 .graphicsLayer {
-                    val scale = lerp(0.93f, 1f, fraction)
+                    val scale = lerp(0.94f, 1f, fraction)
                     scaleX = scale
                     scaleY = scale
-                    alpha = lerp(0.74f, 1f, fraction)
+                    alpha = lerp(0.76f, 1f, fraction)
                 }
-                .clip(RoundedCornerShape(24.dp))
+                .clip(cardShape)
                 .then(
                     if (livePulsePair != null && fraction > 0.7f) {
                         val blinkState = livePulsePair.first
                         Modifier.drawWithContent {
                             drawContent()
-                            val strokePx = 1.6.dp.toPx()
-                            val radiusPx = 24.dp.toPx()
+                            val strokePx = 1.8.dp.toPx()
+                            val radiusPx = 18.dp.toPx()
                             drawRoundRect(
                                 color = LiveCrimson.copy(alpha = 0.30f + 0.70f * blinkState.value),
                                 cornerRadius = CornerRadius(radiusPx, radiusPx),
@@ -315,199 +313,202 @@ private fun FeaturedPosterCard(
                 )
                 .clickable(onClick = onClick)
                 .testTag("poster_slide_${slide.id}"),
-            shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF0E1015),
+            shape = cardShape,
+            color = Color(0xFF0E131D),
             shadowElevation = if (fraction > 0.7f) 10.dp else 2.dp
         ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            val parallaxModifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.09f
-                    scaleY = 1.09f
-                    translationX = rawOffset.coerceIn(-1f, 1f) * -32f
+            Box(modifier = Modifier.fillMaxSize()) {
+                val parallaxModifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.09f
+                        scaleY = 1.09f
+                        translationX = rawOffset.coerceIn(-1f, 1f) * -32f
+                    }
+
+                var posterLoaded by remember(slide.imageUrl) { mutableStateOf(false) }
+                if (!posterLoaded || imageRequest == null) {
+                    MatchupFallbackBackdrop(
+                        slide = slide,
+                        modifier = parallaxModifier
+                    )
+                }
+                if (imageRequest != null) {
+                    AsyncImage(
+                        model = imageRequest,
+                        contentDescription = slide.title,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { posterLoaded = true },
+                        onError = { posterLoaded = false },
+                        modifier = parallaxModifier
+                    )
                 }
 
-            var posterLoaded by remember(slide.imageUrl) { mutableStateOf(false) }
-            if (!posterLoaded || imageRequest == null) {
-                MatchupStudioBackdrop(
-                    slide = slide,
-                    modifier = parallaxModifier
-                )
-            }
-            if (imageRequest != null) {
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = slide.title,
-                    contentScale = ContentScale.Crop,
-                    onSuccess = { posterLoaded = true },
-                    onError = { posterLoaded = false },
-                    modifier = parallaxModifier
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(106.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color(0xFF07080B).copy(alpha = 0.92f)
+                // Clean subtle bottom vignette so poster artwork stays unobstructed
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color(0xB8090D16),
+                                    Color(0xE6090D16)
+                                )
                             )
                         )
-                    )
-            )
+                )
 
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (livePulsePair != null) {
-                    val blinkState = livePulsePair.first
-                    val radarState = livePulsePair.second
-                    Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = LiveCrimson,
-                        modifier = Modifier.testTag("poster_live_mark_${slide.id}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                // Top-start Live / League Pill
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (livePulsePair != null) {
+                        val blinkState = livePulsePair.first
+                        val radarState = livePulsePair.second
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = LiveCrimson,
+                            modifier = Modifier.testTag("poster_live_mark_${slide.id}")
                         ) {
-                            Canvas(modifier = Modifier.size(12.dp)) {
-                                val coreR = 3.2.dp.toPx()
-                                val maxR = size.minDimension / 2f
-                                val radarProgress = radarState.value
-                                val radarR = coreR + (maxR - coreR) * radarProgress
-                                drawCircle(
-                                    color = Color.White.copy(alpha = (1f - radarProgress) * 0.75f),
-                                    radius = radarR
-                                )
-                                drawCircle(
-                                    color = Color.White.copy(alpha = blinkState.value),
-                                    radius = coreR
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Canvas(modifier = Modifier.size(10.dp)) {
+                                    val coreR = 2.8.dp.toPx()
+                                    val maxR = size.minDimension / 2f
+                                    val radarProgress = radarState.value
+                                    val radarR = coreR + (maxR - coreR) * radarProgress
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = (1f - radarProgress) * 0.75f),
+                                        radius = radarR
+                                    )
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = blinkState.value),
+                                        radius = coreR
+                                    )
+                                }
+                                Text(
+                                    text = "زنده",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = Color.White
                                 )
                             }
+                        }
+                    }
+                    if (slide.leagueLabel.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(7.dp),
+                            color = Color(0xA60E131D),
+                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.22f))
+                        ) {
                             Text(
-                                text = "زنده",
+                                text = slide.leagueLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
                             )
                         }
                     }
                 }
-                if (slide.leagueLabel.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = PlPlum.copy(alpha = 0.92f),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.2f))
-                    ) {
-                        Text(
-                            text = slide.leagueLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
 
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                // Minimal bottom title & time row (no banner bar over the poster)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = slide.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Schedule,
-                            contentDescription = "ساعت بازی",
-                            tint = PlCyanAccent,
-                            modifier = Modifier.size(13.dp)
-                        )
                         Text(
-                            text = slide.subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.92f),
+                            text = slide.title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.80f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = slide.subtitle,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.86f),
+                                maxLines = 1
+                            )
+                        }
                     }
-                }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (slide.isLive) LiveCrimson else PlPlum,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, if (slide.isLive) Color.White.copy(alpha = 0.35f) else PlCyanAccent.copy(alpha = 0.65f)),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "تماشای پخش زنده",
-                            tint = if (slide.isLive) Color.White else PlCyanAccent,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = if (slide.isLive) LiveCrimson else Color.White.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "پخش",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
         }
     }
-    }
 }
 
 @Composable
-private fun MatchupStudioBackdrop(
+private fun MatchupFallbackBackdrop(
     slide: FeaturedSlideItem,
     modifier: Modifier = Modifier
 ) {
-    val hasTeams = slide.hostLogoUrl.isNotBlank() || slide.guestLogoUrl.isNotBlank() ||
-        (slide.hostName.isNotBlank() && slide.guestName.isNotBlank())
-
+    val hasTeams = slide.hostLogoUrl.isNotBlank() || slide.guestLogoUrl.isNotBlank()
     Box(
         modifier = modifier.background(
             Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF152230),
-                    Color(0xFF101722),
-                    Color(0xFF0B0F14)
+                    PlPlum,
+                    PlPlumDeep,
+                    Color(0xFF140018)
                 )
             )
         ),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val lineColor = Color.White.copy(alpha = 0.06f)
+            val lineColor = Color.White.copy(alpha = 0.08f)
             drawLine(
                 color = lineColor,
                 start = Offset(size.width * 0.5f, 0f),
@@ -517,56 +518,57 @@ private fun MatchupStudioBackdrop(
             drawCircle(
                 color = lineColor,
                 radius = size.minDimension * 0.25f,
-                center = Offset(size.width * 0.5f, size.height * 0.44f),
+                center = Offset(size.width * 0.5f, size.height * 0.45f),
                 style = Stroke(width = 2f)
             )
         }
-
         if (hasTeams) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 34.dp)
-                    .padding(bottom = 30.dp),
+                    .padding(bottom = 26.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TeamBadge(
                     logoUrl = slide.hostLogoUrl,
-                    teamName = slide.hostName.ifBlank { slide.title },
+                    teamName = slide.title,
                     size = 56.dp
                 )
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.1f)
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
                 ) {
                     Text(
                         text = "VS",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF00E676),
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                     )
                 }
                 TeamBadge(
                     logoUrl = slide.guestLogoUrl,
-                    teamName = slide.guestName.ifBlank { slide.title },
+                    teamName = slide.title,
                     size = 56.dp
                 )
             }
         } else {
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.08f),
-                modifier = Modifier.padding(bottom = 26.dp)
+                color = Color.White.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+                modifier = Modifier.padding(bottom = 20.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = Color(0xFF00E676),
+                    tint = Color.White,
                     modifier = Modifier
                         .padding(14.dp)
-                        .size(32.dp)
+                        .size(30.dp)
                 )
             }
         }

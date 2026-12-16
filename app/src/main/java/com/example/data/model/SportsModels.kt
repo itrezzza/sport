@@ -54,6 +54,10 @@ data class MergedBroadcastGame(
     val hostLogoUrl: String = "",
     val guestLogoUrl: String = "",
     val leagueTitle: String = "",
+    val leagueLogoUrl: String = "",
+    val sportId: Int = 1,
+    val hostName: String = "",
+    val guestName: String = "",
     val newsPhotoUrl: String = "",
     val isTomorrow: Boolean = false,
     val sources: Map<BroadcastSource, BroadcastProgram>
