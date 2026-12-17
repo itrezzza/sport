@@ -182,7 +182,7 @@ private fun ClassicNewsHeroSlideCard(
             .testTag("news_hero_card_${article.id}"),
         shape = cardShape,
         color = MidnightBg,
-        shadowElevation = 12.dp,
+        shadowElevation = 4.dp,
         border = BorderStroke(
             1.dp,
             Brush.verticalGradient(
@@ -202,6 +202,8 @@ private fun ClassicNewsHeroSlideCard(
             NewsCoverImage(
                 imageUrl = article.imageUrl,
                 contentDescription = article.title,
+                targetWidthPx = 720,
+                targetHeightPx = 440,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -268,31 +270,30 @@ private fun ClassicNewsHeroSlideCard(
 internal fun NewsCoverImage(
     imageUrl: String,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetWidthPx: Int = 480,
+    targetHeightPx: Int = 360
 ) {
     val context = LocalContext.current
-    val request = remember(imageUrl) {
+    val request = remember(imageUrl, targetWidthPx, targetHeightPx) {
         if (imageUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(imageUrl)
-            .crossfade(300)
-            .memoryCacheKey(imageUrl)
+            .size(targetWidthPx, targetHeightPx)
+            .allowRgb565(true)
+            .crossfade(false)
+            .memoryCacheKey("${imageUrl}_${targetWidthPx}x${targetHeightPx}")
             .diskCacheKey(imageUrl)
             .build()
     }
 
-    var imageLoaded by remember(imageUrl) { mutableStateOf(false) }
     Box(modifier = modifier) {
-        if (!imageLoaded || request == null) {
-            NewsMinimalPlaceholder(modifier = Modifier.fillMaxSize())
-        }
+        NewsMinimalPlaceholder(modifier = Modifier.fillMaxSize())
         if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                onSuccess = { imageLoaded = true },
-                onError = { imageLoaded = false },
                 modifier = Modifier.fillMaxSize()
             )
         }

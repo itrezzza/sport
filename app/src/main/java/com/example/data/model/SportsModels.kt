@@ -1,5 +1,7 @@
 package com.example.data.model
 
+import androidx.compose.runtime.Immutable
+
 enum class BroadcastSource(
     val id: String,
     val titleFa: String,
@@ -29,6 +31,7 @@ enum class BroadcastFilter(val labelFa: String) {
     APARAT("سرور ۲")
 }
 
+@Immutable
 data class BroadcastProgram(
     val id: String,
     val title: String,
@@ -45,6 +48,7 @@ data class BroadcastProgram(
     val isDemo: Boolean = false
 )
 
+@Immutable
 data class MergedBroadcastGame(
     val key: String,
     val title: String,
@@ -63,12 +67,14 @@ data class MergedBroadcastGame(
     val sources: Map<BroadcastSource, BroadcastProgram>
 )
 
+@Immutable
 data class StreamQuality(
     val label: String,
     val directUrl: String? = null,
     val accessUrl: String? = null
 )
 
+@Immutable
 data class HlsTrackOption(
     val id: String,
     val label: String,
@@ -76,17 +82,20 @@ data class HlsTrackOption(
     val trackIndex: Int = -1
 )
 
+@Immutable
 data class TeamInfo(
     val id: String = "",
     val name: String,
     val logoUrl: String = ""
 )
 
+@Immutable
 data class MatchGoals(
     val host: Int? = null,
     val guest: Int? = null
 )
 
+@Immutable
 data class MatchSummary(
     val id: String,
     val host: TeamInfo,
@@ -108,6 +117,7 @@ data class MatchSummary(
     }
 }
 
+@Immutable
 data class MatchEntry(
     val match: MatchSummary,
     val leagueTitle: String,
@@ -115,6 +125,7 @@ data class MatchEntry(
     val leagueLogoUrl: String = ""
 )
 
+@Immutable
 data class LeagueGroup(
     val title: String,
     val sport: Int,
@@ -122,6 +133,7 @@ data class LeagueGroup(
     val logoUrl: String = ""
 )
 
+@Immutable
 data class MatchEvent(
     val id: String,
     val time: String,
@@ -155,6 +167,7 @@ data class MatchEvent(
         }
 }
 
+@Immutable
 data class StatEntry(
     val title: String,
     val hostValue: String,
@@ -162,6 +175,7 @@ data class StatEntry(
     val hostPercent: Float
 )
 
+@Immutable
 data class LineupPlayer(
     val name: String,
     val shirtNumber: String = "",
@@ -171,6 +185,7 @@ data class LineupPlayer(
     val portraitUrl: String = ""
 )
 
+@Immutable
 data class LineupSide(
     val formation: String = "",
     val coach: String = "",
@@ -178,6 +193,7 @@ data class LineupSide(
     val bench: List<LineupPlayer> = emptyList()
 )
 
+@Immutable
 data class MatchDetailInfo(
     val stadium: String = "",
     val referee: String = "",
@@ -189,6 +205,7 @@ data class MatchDetailInfo(
     val guestLineup: LineupSide? = null
 )
 
+@Immutable
 data class BroadcastMatchTelemetry(
     val match: MatchSummary? = null,
     val leagueTitle: String = "",
@@ -199,6 +216,7 @@ data class BroadcastMatchTelemetry(
     val isLoadingDetails: Boolean = false
 )
 
+@Immutable
 data class BroadcastPlayerCardData(
     val playerName: String,
     val shirtNumber: String = "",
@@ -208,6 +226,7 @@ data class BroadcastPlayerCardData(
     val portraitUrl: String = ""
 )
 
+@Immutable
 data class HighlightVideo(
     val id: String,
     val title: String,
@@ -215,6 +234,7 @@ data class HighlightVideo(
     val posterUrl: String = ""
 )
 
+@Immutable
 data class MatchHighlightItem(
     val id: String,
     val title: String,
@@ -239,6 +259,7 @@ enum class AppTab(val route: String, val labelFa: String) {
     FAVORITES("favorites", "علاقه‌مندی")
 }
 
+@Immutable
 data class FavoriteTeam(
     val name: String,
     val logoUrl: String = "",
@@ -246,12 +267,14 @@ data class FavoriteTeam(
     val sport: Int = 1
 )
 
+@Immutable
 data class TeamSearchResult(
     val team: TeamInfo,
     val leagueTitle: String = "",
     val sport: Int = 1
 )
 
+@Immutable
 data class TeamProfileData(
     val teamName: String,
     val logoUrl: String = "",
@@ -265,6 +288,7 @@ data class TeamProfileData(
     val relatedNews: List<NewsArticle> = emptyList()
 )
 
+@Immutable
 data class PlayerMatchContribution(
     val minute: String,
     val title: String,
@@ -272,6 +296,7 @@ data class PlayerMatchContribution(
     val eventType: Int
 )
 
+@Immutable
 data class PlayerProfileData(
     val player: LineupPlayer,
     val teamName: String,
@@ -291,6 +316,7 @@ enum class NewsCategory(val labelFa: String, val badgeLabelFa: String = labelFa)
     OTHER("سایر رشته‌ها")
 }
 
+@Immutable
 data class NewsArticle(
     val id: String,
     val title: String,
@@ -302,6 +328,7 @@ data class NewsArticle(
     val category: NewsCategory = NewsCategory.ALL
 )
 
+@Immutable
 data class NewsFeedData(
     val sliderArticles: List<NewsArticle> = emptyList(),
     val articles: List<NewsArticle> = emptyList()
@@ -320,6 +347,7 @@ enum class SportCategory(val sportId: Int?, val labelFa: String) {
     FUTSAL(4, "فوتسال")
 }
 
+@Immutable
 data class WatchedMatch(
     val id: String,
     val hostName: String,
@@ -332,6 +360,7 @@ data class WatchedMatch(
     val wasFinished: Boolean = false
 )
 
+@Immutable
 data class NotificationSettings(
     val enabled: Boolean = true,
     val notifyOnKickoff: Boolean = true,
@@ -347,6 +376,7 @@ enum class MultiViewLayoutMode(val labelFa: String) {
     FOCUS("اصلی + کناری")
 }
 
+@Immutable
 data class MultiViewSlot(
     val slotKey: String,
     val programId: String,

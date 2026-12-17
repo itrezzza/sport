@@ -276,11 +276,12 @@ class StoryRepository(
                     ?: optNullableString(obj, "name")
                     ?: optNullableString(obj, "label")
                     ?: continue
-                // Exclude «گزارش میدان» and avoid duplicating our canonical «همه» chip
-                if (isExcludedStoryChipTitle(title) || isAllStoryChipTitle(title)) continue
                 val id = optNullableString(obj, "id")
                     ?: optNullableString(obj, "slug")
                     ?: "chip_$i"
+                val slug = optNullableString(obj, "slug")
+                // Exclude «گزارش میدان» and «لایو ۳۶۰ / 360», and avoid duplicating our canonical «همه» chip
+                if (isExcludedStoryChipTitle(title) || isExcludedStoryChipTitle(slug) || isAllStoryChipTitle(title)) continue
                 if (!seenIds.add(id)) continue
 
                 val queryParams = parseQueryParams(
@@ -307,12 +308,24 @@ class StoryRepository(
                 .replace('ۀ', 'ه')
                 .replace('ة', 'ه')
                 .replace('\u200C', ' ')
+                .replace('۰', '0').replace('۱', '1').replace('۲', '2').replace('۳', '3').replace('۴', '4')
+                .replace('۵', '5').replace('۶', '6').replace('۷', '7').replace('۸', '8').replace('۹', '9')
+                .replace('٠', '0').replace('١', '1').replace('٢', '2').replace('٣', '3').replace('٤', '4')
+                .replace('٥', '5').replace('٦', '6').replace('٧', '7').replace('٨', '8').replace('٩', '9')
+                .lowercase(Locale.US)
+                .replace(Regex("[_\\-]+"), " ")
                 .replace(Regex("\\s+"), " ")
                 .trim()
 
         fun isExcludedStoryChipTitle(title: String?): Boolean {
             val norm = normalizePersianLabel(title)
-            return norm.contains("گزارش میدان")
+            if (norm.isBlank()) return false
+            val compact = norm.replace(" ", "")
+            return norm.contains("گزارش میدان") ||
+                ((norm.contains("لایو") || norm.contains("live") || norm.contains("پخش زنده")) &&
+                    (norm.contains("360") || compact.contains("360"))) ||
+                compact.contains("لایو360") ||
+                compact.contains("live360")
         }
 
         fun isAllStoryChipTitle(title: String?): Boolean {
@@ -335,8 +348,8 @@ class StoryRepository(
                 val imageUrl = extractFlexibleMediaUrl(obj.opt("image"))
                 val createdAt = optNullableString(obj, "created_at")
                 val category = extractFlexibleLabel(obj.opt("category"))
-                if (isExcludedStoryChipTitle(category)) continue
                 val storyType = optNullableString(obj, "story_type")
+                if (isExcludedStoryChipTitle(category) || isExcludedStoryChipTitle(storyType)) continue
                 val postId = optNullableString(obj, "post_id")
                 val commentCount = optNullableInt(obj, "comment_count")
                 val video = parseStoryVideo(obj.optJSONObject("video"))

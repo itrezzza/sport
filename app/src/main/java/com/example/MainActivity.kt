@@ -64,13 +64,20 @@ import com.example.ui.components.KhateBaziBottomBar
 import com.example.ui.components.KhateBaziTopBar
 import com.example.ui.components.NotificationSettingsSheet
 import androidx.compose.ui.graphics.Color
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import com.example.ui.components.PictureInPictureVideoStage
+import com.example.ui.components.ProvideSharedLivePulseClock
 import com.example.ui.components.StadiumAtmosphericBackdrop
 import com.example.ui.components.StartupSplashOverlay
 import com.example.ui.components.TabIconWithLiveBadge
 import com.example.ui.components.WatchSourceChooserSheet
 import com.example.ui.components.rememberBroadcastPlayerController
 import com.example.ui.components.rememberIsInPipMode
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.map
 import com.example.ui.screens.BroadcastScreen
 import com.example.ui.screens.FavoritesScreen
@@ -89,8 +96,34 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: SportsViewModel by viewModels()
 
+    companion object {
+        private val coilConfigured = AtomicBoolean(false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (coilConfigured.compareAndSet(false, true)) {
+            val appCtx = applicationContext
+            Coil.setImageLoader {
+                ImageLoader.Builder(appCtx)
+                    .memoryCache {
+                        MemoryCache.Builder(appCtx)
+                            .maxSizePercent(0.25)
+                            .build()
+                    }
+                    .diskCache {
+                        DiskCache.Builder()
+                            .directory(File(appCtx.cacheDir, "coil_image_cache"))
+                            .maxSizeBytes(80L * 1024L * 1024L)
+                            .build()
+                    }
+                    .allowHardware(true)
+                    .allowRgb565(true)
+                    .respectCacheHeaders(false)
+                    .crossfade(false)
+                    .build()
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { splashScreenView ->
                 splashScreenView.remove()
@@ -125,7 +158,9 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 KhateBaziTheme(darkTheme = isDarkTheme) {
-                    KhateBaziApp(viewModel = viewModel)
+                    ProvideSharedLivePulseClock {
+                        KhateBaziApp(viewModel = viewModel)
+                    }
                 }
             }
         }
@@ -458,6 +493,7 @@ private fun TabScreenHost(
         AppTab.BROADCAST -> {
             val broadcast by viewModel.broadcast.collectAsStateWithLifecycle()
             val broadcastTelemetry by viewModel.broadcastTelemetry.collectAsStateWithLifecycle()
+            val scores by viewModel.scores.collectAsStateWithLifecycle()
             BroadcastScreen(
                 broadcastState = broadcast,
                 onFilterChange = viewModel::setBroadcastFilter,
@@ -470,6 +506,7 @@ private fun TabScreenHost(
                 onRefreshPrograms = viewModel::loadPrograms,
                 playerController = playerController,
                 broadcastTelemetry = broadcastTelemetry,
+                liveScoreLeagues = scores.leagues,
                 onOpenMatchDetail = viewModel::openMatchDetail
             )
         }

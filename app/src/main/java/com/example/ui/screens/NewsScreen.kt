@@ -199,7 +199,7 @@ fun NewsScreen(
                         )
                     }
                 } else {
-                    item(key = "news_hero_slider") {
+                    item(key = "news_hero_slider", contentType = "hero_slider") {
                         StaggeredEntrance(index = 0) {
                             CinematicNewsHeroSlider(
                                 articles = heroArticles,
@@ -208,7 +208,7 @@ fun NewsScreen(
                         }
                     }
 
-                    item(key = "news_story_strip") {
+                    item(key = "news_story_strip", contentType = "story_strip") {
                         NewsStoryStripSection(
                             storyState = storyState,
                             onOpenStory = onOpenStory,
@@ -263,7 +263,7 @@ fun NewsScreen(
                         }
 
                         if (leadFeatureArticle != null) {
-                            item(key = "news_lead_${leadFeatureArticle.id}") {
+                            item(key = "news_lead_${leadFeatureArticle.id}", contentType = "news_lead") {
                                 StaggeredEntrance(index = 1) {
                                     EditorialLeadFeatureCard(
                                         article = leadFeatureArticle,
@@ -276,7 +276,11 @@ fun NewsScreen(
 
                         if (isWide) {
                             val rows = feedArticles.chunked(2)
-                            items(rows.size, key = { "news_grid_${rows[it].first().id}" }) { rowIdx ->
+                            items(
+                                count = rows.size,
+                                key = { "news_grid_${rows[it].first().id}" },
+                                contentType = { "news_grid_row" }
+                            ) { rowIdx ->
                                 val pair = rows[rowIdx]
                                 StaggeredEntrance(index = rowIdx + 2) {
                                     Row(
@@ -299,7 +303,11 @@ fun NewsScreen(
                                 }
                             }
                         } else {
-                            items(feedArticles.size, key = { "news_item_${feedArticles[it].id}" }) { idx ->
+                            items(
+                                count = feedArticles.size,
+                                key = { "news_item_${feedArticles[it].id}" },
+                                contentType = { "news_row" }
+                            ) { idx ->
                                 val article = feedArticles[idx]
                                 StaggeredEntrance(index = (idx + 2).coerceAtMost(8)) {
                                     NewsEditorialCard(
@@ -352,6 +360,8 @@ private fun EditorialLeadFeatureCard(
                 NewsCoverImage(
                     imageUrl = article.imageUrl,
                     contentDescription = article.title,
+                    targetWidthPx = 720,
+                    targetHeightPx = 420,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -492,6 +502,8 @@ private fun NewsEditorialCard(
             NewsCoverImage(
                 imageUrl = article.imageUrl,
                 contentDescription = article.title,
+                targetWidthPx = 320,
+                targetHeightPx = 250,
                 modifier = Modifier
                     .width(112.dp)
                     .height(88.dp)

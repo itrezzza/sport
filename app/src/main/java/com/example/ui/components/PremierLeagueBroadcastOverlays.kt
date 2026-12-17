@@ -95,6 +95,7 @@ import com.example.data.model.LineupSide
 import com.example.data.model.MatchEvent
 import com.example.data.model.MatchSummary
 import com.example.data.model.StatEntry
+import com.example.data.model.WorldTeamDirectory
 import com.example.data.network.SportsRepository
 import com.example.ui.theme.AmberCard
 import com.example.ui.theme.GoldMotm
@@ -126,45 +127,71 @@ data class BroadcastGoalBannerData(
 )
 
 internal fun resolveBroadcastTeamAbbr(teamName: String): String {
-    val clean = teamName.trim()
-    val n = clean.lowercase()
+    val raw = teamName.trim()
+    if (raw.isBlank()) return "—"
+
+    val hasPersianChars = raw.any { it in '\u0600'..'\u06FF' }
+    val baseName = if (hasPersianChars) {
+        raw
+    } else {
+        WorldTeamDirectory.findEntryByName(raw)?.persianName ?: raw
+    }
+
+    val clean = baseName
+        .replace('ي', 'ی')
+        .replace('ك', 'ک')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    val normalized = clean
+        .removePrefix("باشگاه فوتبال ")
+        .removePrefix("باشگاه ")
+        .removePrefix("تیم فوتبال ")
+        .removePrefix("تیم ملی ")
+        .trim()
+        .ifBlank { clean }
+
+    val compactKey = WorldTeamDirectory.normalize(normalized)
     return when {
-        n.contains("لیورپول") || n.contains("liverpool") -> "LIV"
-        n.contains("منچستر سیتی") || n.contains("manchester city") || n.contains("man city") -> "MCI"
-        n.contains("منچستر یونایتد") || n.contains("manchester united") || n.contains("man utd") -> "MUN"
-        n.contains("آرسنال") || n.contains("arsenal") -> "ARS"
-        n.contains("چلسی") || n.contains("chelsea") -> "CHE"
-        n.contains("تاتنهام") || n.contains("tottenham") -> "TOT"
-        n.contains("نیوکاسل") || n.contains("newcastle") -> "NEW"
-        n.contains("استون ویلا") || n.contains("aston villa") -> "AVL"
-        n.contains("وستهام") || n.contains("west ham") -> "WHU"
-        n.contains("کریستال") || n.contains("crystal palace") -> "CRY"
-        n.contains("اورتون") || n.contains("everton") -> "EVE"
-        n.contains("برایتون") || n.contains("brighton") -> "BHA"
-        n.contains("فولام") || n.contains("fulham") -> "FUL"
-        n.contains("برنتفورد") || n.contains("brentford") -> "BRE"
-        n.contains("رئال مادرید") || n.contains("real madrid") -> "RMA"
-        n.contains("بارسلونا") || n.contains("barcelona") -> "BAR"
-        n.contains("اتلتیکو") || n.contains("atletico") -> "ATM"
-        n.contains("بایرن") || n.contains("bayern") -> "BAY"
-        n.contains("دورتموند") || n.contains("dortmund") -> "BVB"
-        n.contains("اینتر") || n.contains("inter") -> "INT"
-        n.contains("میلان") || n.contains("ac milan") -> "MIL"
-        n.contains("یوونتوس") || n.contains("juventus") -> "JUV"
-        n.contains("ناپولی") || n.contains("napoli") -> "NAP"
-        n.contains("پاری") || n.contains("psg") || n.contains("paris") -> "PSG"
-        n.contains("پرسپولیس") -> "پرسپولیس"
-        n.contains("استقلال") -> "استقلال"
-        n.contains("سپاهان") -> "سپاهان"
-        n.contains("تراکتور") -> "تراکتور"
-        n.contains("فولاد") -> "فولاد"
-        n.contains("الهلال") -> "الهلال"
-        n.contains("النصر") -> "النصر"
-        else -> {
-            val latin = clean.filter { it in 'A'..'Z' || it in 'a'..'z' }
-            if (latin.length >= 3) latin.take(3).uppercase()
-            else clean.split(" ").firstOrNull().orEmpty().take(7).ifBlank { "—" }
-        }
+        compactKey == "منچستر سیتی" || compactKey == "منچسترسیتی" -> "منچسترسیتی"
+        compactKey == "منچستر یونایتد" || compactKey == "منچستریونایتد" -> "من‌یونایتد"
+        compactKey == "اتلتیکو مادرید" -> "اتلتیکو"
+        compactKey == "پاری سن ژرمن" || compactKey == "پاریس سن ژرمن" -> "پاریس"
+        compactKey == "بروسیا دورتموند" || compactKey == "بوروسیا دورتموند" -> "دورتموند"
+        compactKey == "بایر لورکوزن" -> "لورکوزن"
+        compactKey == "اینتراخت فرانکفورت" -> "فرانکفورت"
+        compactKey == "ناتینگهام فارست" -> "ناتینگهام"
+        compactKey == "کریستال پالاس" -> "پالاس"
+        compactKey == "تاتنهام هاتسپر" -> "تاتنهام"
+        compactKey == "نیوکاسل یونایتد" -> "نیوکاسل"
+        compactKey == "وستهام یونایتد" || compactKey == "وست هم یونایتد" -> "وستهام"
+        compactKey == "ولورهمپتون واندررز" -> "ولورهمپتون"
+        compactKey == "بایرن مونیخ" -> "بایرن"
+        compactKey == "اینتر میلان" -> "اینتر"
+        compactKey == "اث میلان" || compactKey == "ا ث میلان" -> "میلان"
+        compactKey == "ااس رم" || compactKey == "ا اس رم" -> "رم"
+        compactKey == "المپیک مارسی" -> "مارسی"
+        compactKey == "المپیک لیون" -> "لیون"
+        compactKey == "اسپورتینگ لیسبون" -> "اسپورتینگ"
+        compactKey == "پی اس وی ایندهوون" -> "آیندهوون"
+        compactKey == "اتلتیک بیلبائو" -> "بیلبائو"
+        compactKey == "رئال سوسیداد" -> "سوسیداد"
+        compactKey == "رئال بتیس" -> "بتیس"
+        compactKey == "استقلال تهران" -> "استقلال"
+        compactKey == "پرسپولیس تهران" -> "پرسپولیس"
+        compactKey == "سپاهان اصفهان" -> "سپاهان"
+        compactKey == "تراکتور تبریز" || compactKey == "تراکتورسازی" -> "تراکتور"
+        compactKey == "فولاد خوزستان" -> "فولاد"
+        compactKey == "ذوب اهن اصفهان" -> "ذوب‌آهن"
+        compactKey == "گل گهر سیرجان" -> "گل‌گهر"
+        compactKey == "ملوان بندرانزلی" || compactKey == "ملوان بندر انزلی" -> "ملوان"
+        compactKey == "نساجی مازندران" -> "نساجی"
+        compactKey == "الومینیوم اراک" -> "آلومینیوم"
+        compactKey == "شمس اذر قزوین" -> "شمس آذر"
+        compactKey == "چادرملو اردکان" -> "چادرملو"
+        compactKey == "خیبر خرم اباد" -> "خیبر"
+        compactKey == "هوادار تهران" -> "هوادار"
+        else -> normalized
     }
 }
 
@@ -295,11 +322,13 @@ fun BroadcastScoreboardOverlay(
                         text = hostAbbr,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontSize = textSize,
-                            letterSpacing = 0.3.sp
+                            letterSpacing = 0.sp
                         ),
                         fontWeight = FontWeight.Black,
                         color = hostKit.contentOnPrimary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = if (compact) 74.dp else 118.dp)
                     )
                     TeamLogo(
                         logoUrl = match.host.logoUrl,
@@ -357,11 +386,13 @@ fun BroadcastScoreboardOverlay(
                         text = guestAbbr,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontSize = textSize,
-                            letterSpacing = 0.3.sp
+                            letterSpacing = 0.sp
                         ),
                         fontWeight = FontWeight.Black,
                         color = guestKit.contentOnPrimary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = if (compact) 74.dp else 118.dp)
                     )
                     TeamLogo(
                         logoUrl = match.guest.logoUrl,

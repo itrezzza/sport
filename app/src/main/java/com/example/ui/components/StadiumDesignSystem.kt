@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -81,73 +83,67 @@ fun StadiumAtmosphericBackdrop(
         modifier = modifier
             .fillMaxSize()
             .background(baseBg)
-            .drawBehind {
+            .drawWithCache {
                 if (isDark) {
-                    // Top-left royal violet floodlight bloom
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primary.copy(alpha = 0.22f),
-                                primary.copy(alpha = 0.06f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.14f, size.height * 0.04f),
-                            radius = size.width * 0.88f
+                    val leftCenter = Offset(size.width * 0.14f, size.height * 0.04f)
+                    val leftRadius = size.width * 0.88f
+                    val leftBrush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.22f),
+                            primary.copy(alpha = 0.06f),
+                            Color.Transparent
                         ),
-                        radius = size.width * 0.88f,
-                        center = Offset(size.width * 0.14f, size.height * 0.04f)
+                        center = leftCenter,
+                        radius = leftRadius
                     )
-                    // Top-right electric cyan arena rim bloom
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                secondary.copy(alpha = 0.12f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.92f, size.height * 0.16f),
-                            radius = size.width * 0.72f
+                    val rightCenter = Offset(size.width * 0.92f, size.height * 0.16f)
+                    val rightRadius = size.width * 0.72f
+                    val rightBrush = Brush.radialGradient(
+                        colors = listOf(
+                            secondary.copy(alpha = 0.12f),
+                            Color.Transparent
                         ),
-                        radius = size.width * 0.72f,
-                        center = Offset(size.width * 0.92f, size.height * 0.16f)
+                        center = rightCenter,
+                        radius = rightRadius
                     )
-                    // Subtle pitch center-circle geometric motif in top atmosphere
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.025f),
-                        radius = size.width * 0.56f,
-                        center = Offset(size.width * 0.5f, -size.width * 0.16f),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                    drawCircle(
-                        color = primary.copy(alpha = 0.045f),
-                        radius = size.width * 0.78f,
-                        center = Offset(size.width * 0.5f, -size.width * 0.16f),
-                        style = Stroke(width = 1.dp.toPx())
-                    )
+                    val ringCenter = Offset(size.width * 0.5f, -size.width * 0.16f)
+                    val ringStroke = Stroke(width = 1.dp.toPx())
+                    val innerRingRadius = size.width * 0.56f
+                    val outerRingRadius = size.width * 0.78f
+                    val innerRingColor = Color.White.copy(alpha = 0.025f)
+                    val outerRingColor = primary.copy(alpha = 0.045f)
+
+                    onDrawBehind {
+                        drawCircle(brush = leftBrush, radius = leftRadius, center = leftCenter)
+                        drawCircle(brush = rightBrush, radius = rightRadius, center = rightCenter)
+                        drawCircle(color = innerRingColor, radius = innerRingRadius, center = ringCenter, style = ringStroke)
+                        drawCircle(color = outerRingColor, radius = outerRingRadius, center = ringCenter, style = ringStroke)
+                    }
                 } else {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primary.copy(alpha = 0.09f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.02f),
-                            radius = size.width * 0.84f
+                    val leftCenter = Offset(size.width * 0.16f, size.height * 0.02f)
+                    val leftRadius = size.width * 0.84f
+                    val leftBrush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.09f),
+                            Color.Transparent
                         ),
-                        radius = size.width * 0.84f,
-                        center = Offset(size.width * 0.16f, size.height * 0.02f)
+                        center = leftCenter,
+                        radius = leftRadius
                     )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                secondary.copy(alpha = 0.06f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.9f, size.height * 0.12f),
-                            radius = size.width * 0.65f
+                    val rightCenter = Offset(size.width * 0.9f, size.height * 0.12f)
+                    val rightRadius = size.width * 0.65f
+                    val rightBrush = Brush.radialGradient(
+                        colors = listOf(
+                            secondary.copy(alpha = 0.06f),
+                            Color.Transparent
                         ),
-                        radius = size.width * 0.65f,
-                        center = Offset(size.width * 0.9f, size.height * 0.12f)
+                        center = rightCenter,
+                        radius = rightRadius
                     )
+                    onDrawBehind {
+                        drawCircle(brush = leftBrush, radius = leftRadius, center = leftCenter)
+                        drawCircle(brush = rightBrush, radius = rightRadius, center = rightCenter)
+                    }
                 }
             },
         content = content
@@ -173,57 +169,47 @@ fun StadiumGlassCard(
         isDark -> MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
         else -> MaterialTheme.colorScheme.surface
     }
+    val outlineColor = MaterialTheme.colorScheme.outline
 
-    val borderBrush = if (accentColor != null) {
-        Brush.linearGradient(
-            colors = listOf(
-                accentColor.copy(alpha = if (isDark) 0.55f else 0.35f),
-                MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.45f else 0.55f),
-                accentColor.copy(alpha = if (isDark) 0.18f else 0.12f)
+    val bgModifier = if (accentColor != null && isDark) {
+        val accentBg = androidx.compose.runtime.remember(accentColor, surfaceColor) {
+            Brush.linearGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.14f),
+                    surfaceColor,
+                    surfaceColor
+                )
             )
-        )
-    } else if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.13f),
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                Color.White.copy(alpha = 0.04f)
-            )
-        )
+        }
+        Modifier.background(brush = accentBg)
     } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.50f)
+        Modifier.background(color = surfaceColor)
+    }
+
+    val borderModifier = if (accentColor != null) {
+        val accentBorder = androidx.compose.runtime.remember(accentColor, outlineColor, isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = if (isDark) 0.55f else 0.35f),
+                    outlineColor.copy(alpha = if (isDark) 0.45f else 0.55f),
+                    accentColor.copy(alpha = if (isDark) 0.18f else 0.12f)
+                )
             )
-        )
+        }
+        Modifier.border(width = 1.15.dp, brush = accentBorder, shape = shape)
+    } else {
+        val strokeColor = if (isDark) {
+            Color.White.copy(alpha = 0.11f)
+        } else {
+            outlineColor.copy(alpha = 0.65f)
+        }
+        Modifier.border(width = 1.dp, color = strokeColor, shape = shape)
     }
 
     val containerModifier = modifier
         .clip(shape)
-        .background(
-            brush = if (accentColor != null && isDark) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        accentColor.copy(alpha = 0.14f),
-                        surfaceColor,
-                        surfaceColor
-                    )
-                )
-            } else {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        if (isDark) surfaceColor.copy(alpha = 0.96f) else surfaceColor,
-                        surfaceColor
-                    )
-                )
-            }
-        )
-        .border(
-            width = if (accentColor != null) 1.15.dp else 1.dp,
-            brush = borderBrush,
-            shape = shape
-        )
+        .then(bgModifier)
+        .then(borderModifier)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
 
     Box(
@@ -234,6 +220,7 @@ fun StadiumGlassCard(
 
 /**
  * Animated pulsing crimson radar beacon used for live matches and ON-AIR counters.
+ * Draws directly in Canvas reading the single shared app-wide clock (ZERO recomposition/relayout).
  */
 @Composable
 fun LivePulseBeacon(
@@ -241,41 +228,23 @@ fun LivePulseBeacon(
     color: Color = LiveCrimson,
     size: Dp = 8.dp
 ) {
-    val transition = rememberInfiniteTransition(label = "liveBeacon")
-    val ringScale by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 2.1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "beaconRing"
-    )
-    val ringAlpha by transition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "beaconAlpha"
-    )
+    val (_, radarState) = rememberDeferredLivePulseStates(label = "liveBeacon")
 
-    Box(
-        modifier = modifier.size(size * 2.1f),
-        contentAlignment = Alignment.Center
+    Canvas(
+        modifier = modifier.size(size * 2.1f)
     ) {
-        Box(
-            modifier = Modifier
-                .size(size * ringScale)
-                .clip(CircleShape)
-                .background(color.copy(alpha = ringAlpha))
+        val progress = radarState.value
+        val dotRadius = size.toPx() / 2f
+        val maxRadius = this.size.minDimension / 2f
+        val ringRadius = dotRadius + (maxRadius - dotRadius) * progress
+        val ringAlpha = (1f - progress) * 0.65f
+        drawCircle(
+            color = color.copy(alpha = ringAlpha),
+            radius = ringRadius
         )
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(color)
+        drawCircle(
+            color = color,
+            radius = dotRadius
         )
     }
 }

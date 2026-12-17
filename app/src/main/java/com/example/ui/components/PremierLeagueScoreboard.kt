@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.MatchSummary
@@ -411,15 +413,21 @@ fun LeagueCompetitionBadge(
 ) {
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { (size.roundToPx() * 2).coerceIn(48, 160) }
-    var imageLoaded by remember(leagueLogoUrl) { mutableStateOf(false) }
+    val cacheKey = remember(leagueLogoUrl, sizePx) {
+        if (leagueLogoUrl.isBlank()) "" else "league_${leagueLogoUrl}_$sizePx"
+    }
+    val initiallyCached = remember(cacheKey, context) {
+        cacheKey.isNotEmpty() && Coil.imageLoader(context).memoryCache?.get(MemoryCache.Key(cacheKey)) != null
+    }
+    var imageLoaded by remember(cacheKey) { mutableStateOf(initiallyCached) }
 
-    val imageRequest = remember(leagueLogoUrl, sizePx, context) {
+    val imageRequest = remember(leagueLogoUrl, sizePx, cacheKey, context) {
         if (leagueLogoUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(leagueLogoUrl)
             .size(sizePx, sizePx)
             .crossfade(false)
-            .memoryCacheKey("league_${leagueLogoUrl}_$sizePx")
+            .memoryCacheKey(cacheKey)
             .diskCacheKey(leagueLogoUrl)
             .build()
     }
@@ -578,12 +586,6 @@ fun PremierLeagueBroadcastMatchRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
-                    .shadow(
-                        elevation = 3.dp,
-                        shape = barShape,
-                        ambientColor = Color.Black.copy(alpha = 0.35f),
-                        spotColor = Color.Black.copy(alpha = 0.40f)
-                    )
                     .clip(barShape)
                     .drawBehind {
                         drawClassicPremierLeagueScoreboardBar(
@@ -646,7 +648,8 @@ fun PremierLeagueBroadcastMatchRow(
                                     scoreText = hostScoreDisplay,
                                     isLive = match.isLive,
                                     isDimmed = guestWins,
-                                    fontSize = 21.sp
+                                    fontSize = 21.sp,
+                                    animateTransitions = false
                                 )
                                 Text(
                                     text = "-",
@@ -661,7 +664,8 @@ fun PremierLeagueBroadcastMatchRow(
                                     scoreText = guestScoreDisplay,
                                     isLive = match.isLive,
                                     isDimmed = hostWins,
-                                    fontSize = 21.sp
+                                    fontSize = 21.sp,
+                                    animateTransitions = false
                                 )
                             }
                         } else {
@@ -836,10 +840,11 @@ private fun ClassicPlScoreDigit(
     scoreText: String,
     isLive: Boolean,
     isDimmed: Boolean = false,
-    fontSize: androidx.compose.ui.unit.TextUnit = 21.sp
+    fontSize: androidx.compose.ui.unit.TextUnit = 21.sp,
+    animateTransitions: Boolean = true
 ) {
     val digitColor = if (isDimmed) PlClassicWingPurple.copy(alpha = 0.62f) else PlClassicWingPurple
-    if (isLive) {
+    if (isLive && animateTransitions) {
         RollingScoreText(
             text = scoreText,
             style = MaterialTheme.typography.titleLarge.copy(
@@ -870,6 +875,7 @@ private fun ClassicPlScoreDigit(
  * - Solid Deep PL Purple (#38003C) left and right team wings
  * - Sharp vertical club kit color stripes on the outer left and right edges
  * - Solid Neon Mint Green (#1FF08B) center score block
+ * Note: Callers clip the host Box via Modifier.clip(...), so zero Path allocation is needed here.
  */
 internal fun DrawScope.drawClassicPremierLeagueScoreboardBar(
     hostKit: TeamKitPalette,
@@ -888,46 +894,34 @@ internal fun DrawScope.drawClassicPremierLeagueScoreboardBar(
     val leftBarColor = resolveClassicKitStripeOnPurple(leftKit)
     val rightBarColor = resolveClassicKitStripeOnPurple(rightKit)
 
-    val r = cornerRadius.toPx()
-    val barPath = Path().apply {
-        addRoundRect(
-            RoundRect(
-                rect = Rect(0f, 0f, w, h),
-                cornerRadius = CornerRadius(r, r)
-            )
-        )
-    }
+    // 1. Solid Deep PL Purple (#38003C) background across both team wings
+    drawRect(
+        color = PlClassicWingPurple,
+        topLeft = Offset.Zero,
+        size = Size(w, h)
+    )
 
-    clipPath(barPath) {
-        // 1. Solid Deep PL Purple (#38003C) background across both team wings
-        drawRect(
-            color = PlClassicWingPurple,
-            topLeft = Offset.Zero,
-            size = Size(w, h)
-        )
+    // 2. Sharp outer vertical club kit color bars
+    val barW = kitBarWidth.toPx()
+    drawRect(
+        color = leftBarColor,
+        topLeft = Offset.Zero,
+        size = Size(barW, h)
+    )
+    drawRect(
+        color = rightBarColor,
+        topLeft = Offset(w - barW, 0f),
+        size = Size(barW, h)
+    )
 
-        // 2. Sharp outer vertical club kit color bars
-        val barW = kitBarWidth.toPx()
-        drawRect(
-            color = leftBarColor,
-            topLeft = Offset.Zero,
-            size = Size(barW, h)
-        )
-        drawRect(
-            color = rightBarColor,
-            topLeft = Offset(w - barW, 0f),
-            size = Size(barW, h)
-        )
-
-        // 3. Solid Neon Mint Green (#1FF08B) center score block
-        val coreW = centerCoreWidth.toPx().coerceAtMost(w * 0.6f)
-        val coreLeft = midX - coreW / 2f
-        drawRect(
-            color = PlClassicScoreMint,
-            topLeft = Offset(coreLeft, 0f),
-            size = Size(coreW, h)
-        )
-    }
+    // 3. Solid Neon Mint Green (#1FF08B) center score block
+    val coreW = centerCoreWidth.toPx().coerceAtMost(w * 0.6f)
+    val coreLeft = midX - coreW / 2f
+    drawRect(
+        color = PlClassicScoreMint,
+        topLeft = Offset(coreLeft, 0f),
+        size = Size(coreW, h)
+    )
 }
 
 /**

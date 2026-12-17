@@ -37,9 +37,7 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +72,7 @@ import com.example.data.model.MatchSummary
 import com.example.data.model.TeamInfo
 import com.example.data.network.SportsRepository
 import com.example.ui.components.AnimatedScoreboard
+import com.example.ui.components.ApplePlayPillButton
 import com.example.ui.components.EmptyCrestLottie
 import com.example.ui.components.FavoriteTeamButton
 import com.example.ui.components.FootballPitchVisualization
@@ -608,36 +607,15 @@ private fun TimelineEventRow(
                 }
 
                 if (event.videoId.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ApplePlayPillButton(
+                        label = if (event.eventType == 1) "تماشای ویدئوی گل" else "تماشای صحنه",
+                        isActive = isVideoOpen,
+                        darkSurface = false,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
                             .bouncyClickable(onClick = onToggleHighlight)
-                            .testTag("highlight_trigger_${event.videoId}"),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isVideoOpen) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(0.7.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isVideoOpen) Icons.Rounded.Videocam else Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = if (isVideoOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (event.eventType == 1) "تماشای ویدئوی گل" else "تماشای صحنه",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isVideoOpen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                            .testTag("highlight_trigger_${event.videoId}")
+                    )
                 }
             }
         }

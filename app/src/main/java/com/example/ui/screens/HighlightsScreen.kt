@@ -29,10 +29,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -70,6 +68,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.MatchHighlightItem
 import com.example.data.network.SportsRepository
+import com.example.ui.components.ApplePlayCircleButton
+import com.example.ui.components.ApplePlayStyle
 import com.example.ui.components.BroadcastPlayerController
 import com.example.ui.components.BroadcastPlayerStage
 import com.example.ui.components.BroadcastSectionHeader
@@ -261,7 +261,7 @@ fun HighlightsScreen(
                     val listItems = if (heroItem != null) filteredHighlights.drop(1) else filteredHighlights
 
                     if (heroItem != null) {
-                        item(key = "highlight_hero_${heroItem.id}") {
+                        item(key = "highlight_hero_${heroItem.id}", contentType = "hl_hero") {
                             StaggeredEntrance(index = 0) {
                                 FeaturedHighlightHeroCard(
                                     item = heroItem,
@@ -275,7 +275,11 @@ fun HighlightsScreen(
 
                     if (isWide) {
                         val rows = listItems.chunked(2)
-                        items(rows.size, key = { "hl_grid_${rows[it].first().id}" }) { rowIdx ->
+                        items(
+                            count = rows.size,
+                            key = { "hl_grid_${rows[it].first().id}" },
+                            contentType = { "hl_grid_row" }
+                        ) { rowIdx ->
                             val pair = rows[rowIdx]
                             StaggeredEntrance(index = (rowIdx + 1).coerceAtMost(8)) {
                                 Row(
@@ -299,7 +303,11 @@ fun HighlightsScreen(
                             }
                         }
                     } else {
-                        items(listItems.size, key = { "hl_row_${listItems[it].id}" }) { idx ->
+                        items(
+                            count = listItems.size,
+                            key = { "hl_row_${listItems[it].id}" },
+                            contentType = { "hl_row" }
+                        ) { idx ->
                             val item = listItems[idx]
                             StaggeredEntrance(index = (idx + 1).coerceAtMost(8)) {
                                 HighlightEditorialRowCard(
@@ -450,7 +458,7 @@ private fun FeaturedHighlightHeroCard(
             .testTag("match_highlight_card_${item.id}"),
         shape = cardShape,
         color = MidnightBg,
-        shadowElevation = if (isActive) 14.dp else 8.dp,
+        shadowElevation = if (isActive) 6.dp else 3.dp,
         border = BorderStroke(
             width = if (isActive) 1.6.dp else 1.dp,
             brush = if (isActive) {
@@ -474,6 +482,8 @@ private fun FeaturedHighlightHeroCard(
             HighlightPosterImage(
                 posterUrl = item.posterUrl,
                 contentDescription = item.title,
+                targetWidthPx = 720,
+                targetHeightPx = 420,
                 modifier = Modifier.fillMaxSize()
             )
             Box(
@@ -491,70 +501,45 @@ private fun FeaturedHighlightHeroCard(
                     )
             )
 
-            // Top-start editorial highlight pill
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (isActive) BroadcastCyan else Color(0xFF18112C).copy(alpha = 0.86f),
-                border = BorderStroke(
-                    0.8.dp,
-                    if (isActive) Color.White else BeinVioletBright.copy(alpha = 0.50f)
-                ),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(13.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+            // Show active playing indicator only when actively playing (removed «برگزیده» badge)
+            if (isActive) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = BroadcastCyan,
+                    border = BorderStroke(0.8.dp, Color.White),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(13.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = if (isActive) Color(0xFF041A24) else BroadcastCyan,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = if (isActive) "در حال پخش" else "برگزیده",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        color = if (isActive) Color(0xFF041A24) else Color.White
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Equalizer,
+                            contentDescription = null,
+                            tint = Color(0xFF041A24),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "در حال پخش",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFF041A24)
+                        )
+                    }
                 }
             }
 
-            // Center glowing play emblem
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(50.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isActive) {
-                                Brush.linearGradient(listOf(BroadcastCyan, Color(0xFF0EA5E9)))
-                            } else {
-                                Brush.linearGradient(listOf(BeinVioletDeep, BeinViolet))
-                            }
-                        )
-                        .border(1.2.dp, Color.White.copy(alpha = 0.40f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.PlayArrow,
-                        contentDescription = "پخش خلاصه بازی",
-                        tint = if (isActive) Color(0xFF041A24) else Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
+            // Center Apple Liquid Glass Play Button
+            ApplePlayCircleButton(
+                size = 64.dp,
+                isActive = isActive,
+                style = ApplePlayStyle.FROSTED_DARK,
+                contentDescription = "پخش خلاصه بازی",
+                modifier = Modifier.align(Alignment.Center)
+            )
 
             if (item.duration.isNotBlank()) {
                 Surface(
@@ -651,6 +636,8 @@ private fun HighlightEditorialRowCard(
                 HighlightPosterImage(
                     posterUrl = item.posterUrl,
                     contentDescription = item.title,
+                    targetWidthPx = 360,
+                    targetHeightPx = 220,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -665,28 +652,13 @@ private fun HighlightEditorialRowCard(
                             )
                         )
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isActive) {
-                                Brush.linearGradient(listOf(BroadcastCyan, Color(0xFF0EA5E9)))
-                            } else {
-                                Brush.linearGradient(listOf(BeinVioletDeep.copy(alpha = 0.92f), BeinViolet.copy(alpha = 0.92f)))
-                            }
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isActive) Icons.Rounded.Equalizer else Icons.Rounded.PlayArrow,
-                        contentDescription = "پخش خلاصه بازی",
-                        tint = if (isActive) Color(0xFF041A24) else Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                ApplePlayCircleButton(
+                    size = 38.dp,
+                    isActive = isActive,
+                    style = ApplePlayStyle.FROSTED_DARK,
+                    contentDescription = "پخش خلاصه بازی",
+                    modifier = Modifier.align(Alignment.Center)
+                )
                 if (item.duration.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -766,34 +738,33 @@ private fun HighlightEditorialRowCard(
 private fun HighlightPosterImage(
     posterUrl: String,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    targetWidthPx: Int = 480,
+    targetHeightPx: Int = 300
 ) {
     val context = LocalContext.current
-    val request = remember(posterUrl) {
+    val request = remember(posterUrl, targetWidthPx, targetHeightPx) {
         if (posterUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(posterUrl)
+            .size(targetWidthPx, targetHeightPx)
+            .allowRgb565(true)
             .addHeader("User-Agent", SportsRepository.BROWSER_USER_AGENT)
             .addHeader("Referer", SportsRepository.refererForImageUrl(posterUrl))
             .addHeader("Accept", SportsRepository.IMAGE_ACCEPT_HEADER)
-            .crossfade(260)
-            .memoryCacheKey(posterUrl)
+            .crossfade(false)
+            .memoryCacheKey("${posterUrl}_${targetWidthPx}x${targetHeightPx}")
             .diskCacheKey(posterUrl)
             .build()
     }
 
-    var imageLoaded by remember(posterUrl) { mutableStateOf(false) }
     Box(modifier = modifier) {
-        if (!imageLoaded || request == null) {
-            HighlightBackdropFallback(modifier = Modifier.fillMaxSize())
-        }
+        HighlightBackdropFallback(modifier = Modifier.fillMaxSize())
         if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                onSuccess = { imageLoaded = true },
-                onError = { imageLoaded = false },
                 modifier = Modifier.fillMaxSize()
             )
         }

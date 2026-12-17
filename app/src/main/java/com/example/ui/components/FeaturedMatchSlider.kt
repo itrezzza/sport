@@ -34,7 +34,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -263,10 +262,14 @@ private fun FeaturedPosterCard(
         if (slide.imageUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(slide.imageUrl)
+            .size(800, 460)
+            .allowRgb565(true)
             .addHeader("User-Agent", SportsRepository.BROWSER_USER_AGENT)
             .addHeader("Referer", SportsRepository.refererForImageUrl(slide.imageUrl))
             .addHeader("Accept", SportsRepository.IMAGE_ACCEPT_HEADER)
-            .crossfade(350)
+            .crossfade(false)
+            .memoryCacheKey("${slide.imageUrl}_hero_slide")
+            .diskCacheKey(slide.imageUrl)
             .build()
     }
 
@@ -315,7 +318,7 @@ private fun FeaturedPosterCard(
                 .testTag("poster_slide_${slide.id}"),
             shape = cardShape,
             color = Color(0xFF0E131D),
-            shadowElevation = if (fraction > 0.7f) 10.dp else 2.dp
+            shadowElevation = if (fraction > 0.7f) 4.dp else 0.dp
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val parallaxModifier = Modifier
@@ -468,21 +471,11 @@ private fun FeaturedPosterCard(
                         }
                     }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = if (slide.isLive) LiveCrimson else Color.White.copy(alpha = 0.20f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "پخش",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    ApplePlayCircleButton(
+                        size = 38.dp,
+                        style = ApplePlayStyle.FROSTED_DARK,
+                        contentDescription = "پخش"
+                    )
                 }
             }
         }
@@ -556,21 +549,12 @@ private fun MatchupFallbackBackdrop(
                 )
             }
         } else {
-            Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+            ApplePlayCircleButton(
+                size = 56.dp,
+                style = ApplePlayStyle.FROSTED_DARK,
+                contentDescription = null,
                 modifier = Modifier.padding(bottom = 20.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier
-                        .padding(14.dp)
-                        .size(30.dp)
-                )
-            }
+            )
         }
     }
 }

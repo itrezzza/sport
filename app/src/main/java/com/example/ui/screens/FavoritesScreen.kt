@@ -196,7 +196,7 @@ fun FavoritesScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         // 1. Followed Teams Rail
-        item(key = "followed_teams_section") {
+        item(key = "followed_teams_section", contentType = "followed_teams_section") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 BroadcastSectionHeader(
                     title = "تیم‌های محبوب من",
@@ -234,7 +234,11 @@ fun FavoritesScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.testTag("favorites_followed_rail")
                     ) {
-                        items(favoriteTeams, key = { "fav_${it.name}" }) { fav ->
+                        items(
+                            items = favoriteTeams,
+                            key = { "fav_${it.name}" },
+                            contentType = { "fav_team_card" }
+                        ) { fav ->
                             StadiumGlassCard(
                                 modifier = Modifier
                                     .width(142.dp)
@@ -336,35 +340,36 @@ fun FavoritesScreen(
 
         // 2. Favorite Teams' Matches Feed
         if (favoriteMatches.isNotEmpty()) {
-            item(key = "favorites_team_matches") {
-                Column(
-                    modifier = Modifier.testTag("favorites_team_matches"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BroadcastSectionHeader(
-                        title = "بازی‌های تیم‌های محبوب",
-                        badgeText = "${SportsRepository.toPersianDigits(favoriteMatches.size)} مسابقه",
-                        accentColors = listOf(BroadcastCyan, BeinVioletBright),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    favoriteMatches.forEach { entry ->
-                        val match = entry.match
-                        PremierLeagueBroadcastMatchRow(
-                            match = match,
-                            sportId = entry.sport,
-                            isWatched = match.id in watchedIds,
-                            onClick = { onMatchClick(match, entry.leagueTitle, entry.sport) },
-                            onToggleWatch = { onToggleWatchMatch(match, entry.leagueTitle) },
-                            leagueTitle = entry.leagueTitle,
-                            leagueLogoUrl = entry.leagueLogoUrl
-                        )
-                    }
-                }
+            item(key = "favorites_team_matches_header", contentType = "section_header") {
+                BroadcastSectionHeader(
+                    title = "بازی‌های تیم‌های محبوب",
+                    badgeText = "${SportsRepository.toPersianDigits(favoriteMatches.size)} مسابقه",
+                    accentColors = listOf(BroadcastCyan, BeinVioletBright),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .testTag("favorites_team_matches")
+                )
+            }
+            items(
+                items = favoriteMatches,
+                key = { entry -> "fav_match_${entry.sport}_${entry.match.id.ifBlank { "${entry.match.host.name}_${entry.match.guest.name}" }}" },
+                contentType = { entry -> if (entry.match.isLive) "pl_score_live" else "pl_score_static" }
+            ) { entry ->
+                val match = entry.match
+                PremierLeagueBroadcastMatchRow(
+                    match = match,
+                    sportId = entry.sport,
+                    isWatched = match.id in watchedIds,
+                    onClick = { onMatchClick(match, entry.leagueTitle, entry.sport) },
+                    onToggleWatch = { onToggleWatchMatch(match, entry.leagueTitle) },
+                    leagueTitle = entry.leagueTitle,
+                    leagueLogoUrl = entry.leagueLogoUrl
+                )
             }
         }
 
         // 3. Universal Team Search & Discovery
-        item(key = "team_discovery_section") {
+        item(key = "team_discovery_section", contentType = "team_discovery") {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -399,7 +404,11 @@ fun FavoritesScreen(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(displayedTeams, key = { "disc_${it.team.name}" }) { item ->
+                            items(
+                                items = displayedTeams,
+                                key = { "disc_${it.team.name}" },
+                                contentType = { "discover_team_chip" }
+                            ) { item ->
                                 val isFav = WorldTeamDirectory.canonicalKey(item.team.name) in favoriteCanonicalKeys
                                 val chipShape = RoundedCornerShape(999.dp)
                                 Row(
@@ -607,7 +616,7 @@ fun FavoritesScreen(
 
         // 4. Watched Matches Alerts
         if (watchedMatches.isNotEmpty()) {
-            item(key = "favorites_watched_section") {
+            item(key = "favorites_watched_section", contentType = "watched_matches") {
                 Column(
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
@@ -672,7 +681,7 @@ fun FavoritesScreen(
         }
 
         // 5. Smart Notification Control Hub
-        item(key = "favorites_notification_prefs") {
+        item(key = "favorites_notification_prefs", contentType = "notification_prefs") {
             Column(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
@@ -687,7 +696,7 @@ fun FavoritesScreen(
             }
         }
 
-        item(key = "favorites_bottom_pad") {
+        item(key = "favorites_bottom_pad", contentType = "spacer") {
             Spacer(modifier = Modifier.height(14.dp))
         }
     }

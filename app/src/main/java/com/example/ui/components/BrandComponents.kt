@@ -167,49 +167,14 @@ fun KhateBaziTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isDark) {
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        Brush.horizontalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
-                            )
-                        )
-                    )
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_bein_logo),
-                            contentDescription = stringResource(R.string.cd_brand_logo),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .height(22.dp)
-                                .testTag("topbar_brand_logo")
-                        )
-                    }
-                }
-
-                if (liveCount > 0) {
-                    LiveBroadcastStatusPill(
-                        text = "${SportsRepository.toPersianDigits(liveCount)} زنده",
-                        compact = true
-                    )
-                }
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_bein_logo),
+                contentDescription = stringResource(R.string.cd_brand_logo),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .height(26.dp)
+                    .testTag("topbar_brand_logo")
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

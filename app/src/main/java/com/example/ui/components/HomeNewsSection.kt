@@ -372,24 +372,21 @@ private fun HomeNewsCoverImage(
         if (imageUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(imageUrl)
-            .crossfade(280)
-            .memoryCacheKey(imageUrl)
+            .size(480, 320)
+            .allowRgb565(true)
+            .crossfade(false)
+            .memoryCacheKey("${imageUrl}_home")
             .diskCacheKey(imageUrl)
             .build()
     }
 
-    var imageLoaded by remember(imageUrl) { mutableStateOf(false) }
     Box(modifier = modifier) {
-        if (!imageLoaded || request == null) {
-            HomeNewsMinimalPlaceholder(modifier = Modifier.fillMaxSize())
-        }
+        HomeNewsMinimalPlaceholder(modifier = Modifier.fillMaxSize())
         if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
-                onSuccess = { imageLoaded = true },
-                onError = { imageLoaded = false },
                 modifier = Modifier.fillMaxSize()
             )
         }

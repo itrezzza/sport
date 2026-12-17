@@ -84,13 +84,15 @@ class StoryRepositoryTest {
         assertEquals(1, altResultPage.items.size)
         assertEquals("r1", altResultPage.items[0].id)
 
-        // Chips parsing supporting object/query-string params, excluding «گزارش میدان» and duplicate «همه»
+        // Chips parsing supporting object/query-string params, excluding «گزارش میدان», «لایو ۳۶۰ / 360», and duplicate «همه»
         val chipsJson = """
             {
               "results": [
                 {"id": "c_all", "title": "همه", "query_params": {}},
                 {"id": "c1", "title": "فوتبال ایران", "query_params": {"league": "iran", "type": "video"}},
                 {"id": "c_field", "title": "گزارش میدان", "query_params": {"type": "field_report"}},
+                {"id": "c_live_fa", "title": "لایو ۳۶۰", "query_params": {"type": "live_360"}},
+                {"id": "c_live_en", "title": "لایو 360", "query_params": {"type": "live360"}},
                 {"id": "c2", "title": "اروپا", "query_params": "?league=europe&featured=true"}
               ]
             }
@@ -102,12 +104,13 @@ class StoryRepositoryTest {
         assertEquals("اروپا", chips[1].title)
         assertEquals(mapOf("league" to "europe", "featured" to "true"), chips[1].queryParams)
 
-        // Ensure stories categorized as «گزارش میدان» are also filtered out
+        // Ensure stories categorized as «گزارش میدان» or «لایو ۳۶۰ / 360» are also filtered out
         val fieldFeedJson = """
             {
               "results": [
                 {"id": "s_ok", "category": "فوتبال اروپا", "clean_description": "استوری عادی"},
-                {"id": "s_drop", "category": "گزارش میدان", "clean_description": "باید حذف شود"}
+                {"id": "s_drop", "category": "گزارش میدان", "clean_description": "باید حذف شود"},
+                {"id": "s_drop_live", "category": "لایو ۳۶۰", "clean_description": "باید حذف شود"}
               ]
             }
         """.trimIndent()

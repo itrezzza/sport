@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.StoryItem
 import com.example.data.model.StoryUiState
+import com.example.ui.components.ApplePlayGlyph
 import com.example.ui.components.BroadcastSectionHeader
 import com.example.ui.components.NewsCoverImage
 import com.example.ui.components.PlBroadcastBrightPurple
@@ -205,7 +205,8 @@ fun NewsStoryStripSection(
                 ) {
                     items(
                         items = storyState.items,
-                        key = { "story_ring_${it.id}" }
+                        key = { "story_ring_${it.id}" },
+                        contentType = { "story_ring" }
                     ) { story ->
                         InstagramStoryRingItem(
                             story = story,
@@ -215,7 +216,7 @@ fun NewsStoryStripSection(
                     }
 
                     if (storyState.isLoadingMore) {
-                        item(key = "story_ring_loading_more") {
+                        item(key = "story_ring_loading_more", contentType = "story_loading") {
                             Box(
                                 modifier = Modifier
                                     .width(54.dp)
@@ -388,6 +389,8 @@ private fun InstagramStoryRingItem(
                 NewsCoverImage(
                     imageUrl = story.displayImageUrl,
                     contentDescription = labelText.ifBlank { stringResource(R.string.sarzarb_title) },
+                    targetWidthPx = 180,
+                    targetHeightPx = 180,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -402,14 +405,14 @@ private fun InstagramStoryRingItem(
                         .background(MaterialTheme.colorScheme.background)
                         .padding(2.dp)
                         .clip(CircleShape)
-                        .background(PlBroadcastBrightPurple),
+                        .background(Color(0xFF1C1C1E))
+                        .border(0.7.dp, Color.White.copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = stringResource(R.string.cd_story_video),
+                    ApplePlayGlyph(
                         tint = Color.White,
-                        modifier = Modifier.size(13.dp)
+                        size = 10.dp,
+                        contentDescription = stringResource(R.string.cd_story_video)
                     )
                 }
             }

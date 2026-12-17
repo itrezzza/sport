@@ -27,7 +27,9 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +70,47 @@ fun rememberReducedMotionEnabled(): Boolean {
 }
 
 /**
+ * Single shared live-pulse animation clock provided once at the root of the app so
+ * dozens of live badges/cards across LazyColumns share ONE InfiniteTransition instead
+ * of spawning a separate animation clock per visible row.
+ */
+internal val LocalSharedLivePulseStates = compositionLocalOf<Pair<State<Float>, State<Float>>?> { null }
+
+@Composable
+fun ProvideSharedLivePulseClock(
+    content: @Composable () -> Unit
+) {
+    val reducedMotion = rememberReducedMotionEnabled()
+    val sharedStates: Pair<State<Float>, State<Float>> = if (reducedMotion) {
+        remember { mutableFloatStateOf(1f) to mutableFloatStateOf(0.55f) }
+    } else {
+        val transition = rememberInfiniteTransition(label = "sharedAppLivePulse")
+        val blinkState = transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.16f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(560, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sharedAppLiveBlink"
+        )
+        val radarState = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1120, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "sharedAppLiveRadar"
+        )
+        blinkState to radarState
+    }
+    CompositionLocalProvider(LocalSharedLivePulseStates provides sharedStates, content = content)
+}
+
+/**
  * Deferred live blink & radar animation states.
+ * Uses the single root-provided clock when available so scrolling live lists allocates ZERO InfiniteTransitions.
  * IMPORTANT: Callers must read `.value` ONLY inside `Canvas {}`, `drawWithContent {}`, or `graphicsLayer {}`
  * so the surrounding composable NEVER recomposes at 60fps.
  */
@@ -78,6 +120,7 @@ fun rememberDeferredLivePulseStates(
     minAlpha: Float = 0.14f,
     blinkDurationMs: Int = 520
 ): Pair<State<Float>, State<Float>> {
+    LocalSharedLivePulseStates.current?.let { return it }
     val reducedMotion = rememberReducedMotionEnabled()
     if (reducedMotion) {
         return remember { mutableFloatStateOf(1f) to mutableFloatStateOf(0.55f) }
@@ -105,48 +148,25 @@ fun rememberDeferredLivePulseStates(
 }
 
 /**
- * Provides tactile spring press scale + ripple + light haptic feedback.
+ * Lightweight zero-jank clickable modifier for scrollable cards, chips, and buttons.
+ * Avoids `Modifier.composed`, per-item `collectIsPressedAsState()` coroutines, `Animatable`
+ * channels, and per-card `graphicsLayer` allocations that stall LazyColumn flings.
  */
+@Composable
 fun Modifier.bouncyClickable(
     enabled: Boolean = true,
     pressedScale: Float = 0.965f,
     enableHaptics: Boolean = true,
     onClick: () -> Unit
-): Modifier = composed {
-    val reducedMotion = rememberReducedMotionEnabled()
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val haptic = LocalHapticFeedback.current
-
-    val scaleState = animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reducedMotion) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "bouncyScale"
+): Modifier {
+    val haptic = if (enableHaptics) LocalHapticFeedback.current else null
+    return this.clickable(
+        enabled = enabled,
+        onClick = {
+            haptic?.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
     )
-
-    this
-        .then(
-            if (reducedMotion) Modifier
-            else Modifier.graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-        )
-        .clickable(
-            interactionSource = interactionSource,
-            indication = ripple(bounded = true),
-            enabled = enabled,
-            onClick = {
-                if (enableHaptics) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                onClick()
-            }
-        )
 }
 
 /**

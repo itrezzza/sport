@@ -85,7 +85,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.Coil
 import coil.compose.AsyncImage
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.MatchEntry
@@ -160,14 +162,20 @@ fun TeamLogo(
     val monogram = remember(teamName) {
         teamName.trim().firstOrNull()?.toString() ?: "●"
     }
-    var imageLoaded by remember(logoUrl) { mutableStateOf(false) }
-    val imageRequest = remember(logoUrl, sizePx, context) {
+    val cacheKey = remember(logoUrl, sizePx) {
+        if (logoUrl.isBlank()) "" else "${logoUrl}_$sizePx"
+    }
+    val initiallyCached = remember(cacheKey, context) {
+        cacheKey.isNotEmpty() && Coil.imageLoader(context).memoryCache?.get(MemoryCache.Key(cacheKey)) != null
+    }
+    var imageLoaded by remember(cacheKey) { mutableStateOf(initiallyCached) }
+    val imageRequest = remember(logoUrl, sizePx, cacheKey, context) {
         if (logoUrl.isBlank()) null
         else ImageRequest.Builder(context)
             .data(logoUrl)
             .size(sizePx, sizePx)
             .crossfade(false)
-            .memoryCacheKey("${logoUrl}_$sizePx")
+            .memoryCacheKey(cacheKey)
             .diskCacheKey(logoUrl)
             .build()
     }

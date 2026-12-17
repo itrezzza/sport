@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -71,6 +72,7 @@ enum class DetailTab(val labelFa: String) {
     LINEUP("ترکیب تیم‌ها")
 }
 
+@Immutable
 data class BroadcastUiState(
     val filter: BroadcastFilter = BroadcastFilter.ALL,
     val mergedGames: List<MergedBroadcastGame> = emptyList(),
@@ -94,6 +96,7 @@ data class BroadcastUiState(
     val isMultiViewPickerOpen: Boolean = false
 )
 
+@Immutable
 data class ScoresUiState(
     val leagues: List<LeagueGroup> = emptyList(),
     val featuredMatches: List<MatchEntry> = emptyList(),
@@ -110,6 +113,7 @@ data class ScoresUiState(
     val pollIntervalSeconds: Int = 15
 )
 
+@Immutable
 data class MatchDetailUiState(
     val isOpen: Boolean = false,
     val match: MatchSummary? = null,
@@ -129,6 +133,7 @@ data class MatchDetailUiState(
     val highlightStatus: String = ""
 )
 
+@Immutable
 data class NewsUiState(
     val sliderArticles: List<NewsArticle> = emptyList(),
     val articles: List<NewsArticle> = emptyList(),
@@ -141,6 +146,7 @@ data class NewsUiState(
     val isLoadingArticleBody: Boolean = false
 )
 
+@Immutable
 data class TeamSearchUiState(
     val query: String = "",
     val results: List<TeamSearchResult> = emptyList(),
@@ -153,6 +159,7 @@ enum class StartupPhase {
     ERROR
 }
 
+@Immutable
 data class AppStartupState(
     val phase: StartupPhase = StartupPhase.INITIALIZING,
     val splashVisible: Boolean = true,
