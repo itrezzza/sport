@@ -20,7 +20,15 @@ jobs:
       - name: Install SDK packages
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build debug APK
-        run: ./gradlew assembleDebug --console=plain
+        run: |
+          set +e
+          ./gradlew assembleDebug --console=plain > build.log 2>&1
+          code=$?
+          tail -60 build.log
+          if [ $code -ne 0 ]; then
+            grep -E '^e: |error:|FAILED|What went wrong' -A2 build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit $code
+          fi
       - name: Publish APK as release
         env:
           GH_TOKEN: ${{ github.token }}
