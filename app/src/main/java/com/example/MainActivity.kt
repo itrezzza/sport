@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Crm.attach(this, applicationContext, viewModel)
         if (coilConfigured.compareAndSet(false, true)) {
             val appCtx = applicationContext
             Coil.setImageLoader {
@@ -160,6 +161,7 @@ class MainActivity : ComponentActivity() {
                 KhateBaziTheme(darkTheme = isDarkTheme) {
                     ProvideSharedLivePulseClock {
                         KhateBaziApp(viewModel = viewModel)
+                        CrmUpdate(viewModel)
                     }
                 }
             }
@@ -356,7 +358,10 @@ private fun KhateBaziMainContent(viewModel: SportsViewModel) {
                             .weight(1f)
                             .fillMaxHeight()
                     ) {
-                        Crossfade(
+                        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                          CrmStrip(currentTab, viewModel)
+                          Crossfade(
+                            modifier = Modifier.weight(1f),
                             targetState = currentTab,
                             animationSpec = tween(durationMillis = 110),
                             label = "screenTransition"
@@ -367,6 +372,7 @@ private fun KhateBaziMainContent(viewModel: SportsViewModel) {
                                 playerController = playerController,
                                 runWithNotificationPermission = runWithNotificationPermission
                             )
+                          }
                         }
                     }
                 }
@@ -638,11 +644,13 @@ private fun OverlaysHost(
         viewModel.broadcast.map { it.watchChooserGame }
     }.collectAsStateWithLifecycle(initialValue = null)
     watchChooserGame?.let { game ->
-        WatchSourceChooserSheet(
+        CrmChooser(game, viewModel) {
+          WatchSourceChooserSheet(
             game = game,
             onSelectSource = { source -> viewModel.selectProgramFromChooser(game, source) },
             onDismiss = viewModel::dismissWatchChooser
-        )
+          )
+        }
     }
 
     val news by viewModel.news.collectAsStateWithLifecycle()

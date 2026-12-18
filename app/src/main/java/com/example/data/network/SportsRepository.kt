@@ -52,6 +52,7 @@ import java.util.concurrent.TimeUnit
 class SportsRepository {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(com.example.Crm.routing)
         .dispatcher(
             Dispatcher().apply {
                 maxRequests = 64

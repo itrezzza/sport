@@ -1,5 +1,14 @@
 package com.example.ui.viewmodel
 
+import com.example.Crm
+import com.example.rows
+import com.example.key
+import com.example.s
+import com.example.fixture
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import org.json.JSONObject
+
 import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
@@ -76,6 +85,7 @@ enum class DetailTab(val labelFa: String) {
 data class BroadcastUiState(
     val filter: BroadcastFilter = BroadcastFilter.ALL,
     val mergedGames: List<MergedBroadcastGame> = emptyList(),
+    val rawPrograms: List<BroadcastProgram> = emptyList(),
     val isLoadingPrograms: Boolean = false,
     val programsStatus: String = "در حال دریافت بازی‌ها…",
     val activeProgramId: String? = null,
@@ -187,13 +197,17 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     val settings: StateFlow<ConnectionSettings> = _settings.asStateFlow()
 
     private val _broadcast = MutableStateFlow(BroadcastUiState())
-    val broadcast: StateFlow<BroadcastUiState> = _broadcast.asStateFlow()
+    val broadcast: StateFlow<BroadcastUiState> = kotlinx.coroutines.flow.combine(_broadcast, Crm.feed) { state, f ->
+        Crm.broadcast(state, f)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _broadcast.value)
 
     private val _broadcastTelemetry = MutableStateFlow(BroadcastMatchTelemetry())
     val broadcastTelemetry: StateFlow<BroadcastMatchTelemetry> = _broadcastTelemetry.asStateFlow()
 
     private val _scores = MutableStateFlow(ScoresUiState())
-    val scores: StateFlow<ScoresUiState> = _scores.asStateFlow()
+    val scores: StateFlow<ScoresUiState> = kotlinx.coroutines.flow.combine(_scores, Crm.feed) { state, f ->
+        Crm.scores(state, f)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _scores.value)
 
     private val _detail = MutableStateFlow(MatchDetailUiState())
     val detail: StateFlow<MatchDetailUiState> = _detail.asStateFlow()
@@ -208,10 +222,14 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     val watchedMatches: StateFlow<Map<String, WatchedMatch>> = _watchedMatches.asStateFlow()
 
     private val _news = MutableStateFlow(NewsUiState())
-    val news: StateFlow<NewsUiState> = _news.asStateFlow()
+    val news: StateFlow<NewsUiState> = kotlinx.coroutines.flow.combine(_news, Crm.feed) { state, f ->
+        Crm.news(state, f)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _news.value)
 
     private val _storyState = MutableStateFlow(StoryUiState())
-    val storyState: StateFlow<StoryUiState> = _storyState.asStateFlow()
+    val storyState: StateFlow<StoryUiState> = kotlinx.coroutines.flow.combine(_storyState, Crm.feed) { state, f ->
+        Crm.stories(state, f)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _storyState.value)
 
     private val _favoriteTeams = MutableStateFlow<List<FavoriteTeam>>(emptyList())
     val favoriteTeams: StateFlow<List<FavoriteTeam>> = _favoriteTeams.asStateFlow()
@@ -696,6 +714,10 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openNewsArticle(article: NewsArticle) {
         articleBodyJob?.cancel()
+        if (article.id.startsWith("crm-")) {
+            _news.update { it.copy(selectedArticle=article,articleBody=article.summary,isLoadingArticleBody=false) }
+            return
+        }
         _news.update {
             it.copy(
                 selectedArticle = article,
@@ -1111,6 +1133,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             _broadcast.update {
                 it.copy(
                     mergedGames = merged,
+                    rawPrograms = antenList + aparatList,
                     isLoadingPrograms = false,
                     programsStatus = statusMsg
                 )
@@ -1327,7 +1350,39 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun enforceCrm(f: JSONObject) {
+        val disabled = Crm.today(f).filterNot { it.optBoolean("enabled",true) }
+        val state = _broadcast.value
+        val blocked = state.mergedGames.filter { game -> disabled.any { Crm.same(it,game) } }
+            .flatMap { it.sources.values }.map { it.id }.toSet()
+        val current = state.activeProgramId
+        val blockedRaw = state.rawPrograms.filter { p ->
+            !p.isTomorrow && disabled.any { SportsRepository.areProgramsSameMatch(it.fixture,p.title) }
+        }.map { it.id }.toSet()
+        if (current != null && (current in blocked || current in blockedRaw || (current.startsWith("crm-") &&
+            listOf("servers","channels","videos","highlights").none { kind ->
+                f.rows(kind).any { it.key==current && it.s("url")==state.streamUrl }
+            }))) clearMedia()
+        state.multiViewSlots.filter { it.programId in blocked || it.programId in blockedRaw }.forEach { removeMultiViewSlot(it.slotKey) }
+        state.watchChooserGame?.let { game -> if(disabled.any { Crm.same(it,game) }) dismissWatchChooser() }
+    }
+
+    fun playCrm(item: JSONObject, title: String) {
+        val link=item.s("url")
+        if (!link.startsWith("https://") && !link.startsWith("http://")) return
+        clearMedia()
+        _broadcast.update { it.copy(activeProgramId=item.key,activeProgramTitle=title,
+            activeSourceLabel=item.s("title")+" "+item.s("quality"),streamUrl=link,
+            playerStatus="آماده پخش",watchChooserGame=null) }
+        if(item.has("matchId")) resolveAndLoadBroadcastTelemetry(title,scores.value.leagues)
+    }
+
     fun onMergedGameClicked(game: MergedBroadcastGame) {
+        if (Crm.today(Crm.feed.value).any { !it.optBoolean("enabled",true) && Crm.same(it,game) }) return
+        if (Crm.servers(game,Crm.feed.value).isNotEmpty()) {
+            _broadcast.update { it.copy(watchChooserGame = game) }
+            return
+        }
         when {
             _broadcast.value.filter == BroadcastFilter.ANTEN && game.sources.containsKey(BroadcastSource.ANTEN) -> {
                 val prog = game.sources.getValue(BroadcastSource.ANTEN)
@@ -1371,6 +1426,10 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playMatchHighlight(item: MatchHighlightItem) {
+        if (item.id.startsWith("crm-")) {
+            Crm.feed.value.rows("highlights").find { it.key==item.id }?.let { playCrm(it,item.title) }
+            return
+        }
         clearMedia()
         _broadcast.update {
             it.copy(
@@ -1813,6 +1872,10 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openMatchDetail(match: MatchSummary, leagueTitle: String, sport: Int) {
+        if (match.id.startsWith("m-")) {
+            _detail.value=MatchDetailUiState(isOpen=true,match=match,leagueTitle=leagueTitle,sport=sport)
+            return
+        }
         if (match.id.isBlank() || !match.id.all(Char::isDigit)) {
             showToast("شناسهٔ این مسابقه برای نمایش جزئیات موجود نیست.")
             return

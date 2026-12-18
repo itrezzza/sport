@@ -133,11 +133,6 @@ class LiveChatRepository(
         }
         val boundedText = cleanText.take(300)
         val roomId = sanitizeRoomId(rawRoomId)
-        val docRef = db.collection("match_rooms")
-            .document(roomId)
-            .collection("messages")
-            .document()
-
         val displayName = (senderNameOverride?.takeIf { it.isNotBlank() }
             ?: auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
             ?: "تماشاگر beIN")
@@ -148,24 +143,15 @@ class LiveChatRepository(
             ?: auth.currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() })
             ?.take(500)
 
-        val payload = buildMap<String, Any> {
-            put("roomId", roomId)
-            put("userId", uid)
-            put("senderName", displayName)
-            put("text", boundedText)
-            put("createdAt", FieldValue.serverTimestamp())
-            if (!resolvedPhoto.isNullOrBlank()) {
-                put("photoUrl", resolvedPhoto)
-            }
-        }
-
         return try {
-            docRef.set(payload).await()
-            Result.success(docRef.id)
+            val token = auth.currentUser?.getIdToken(false)?.await()?.token ?: error("ورود لازم است")
+            val payload = JSONObject().put("room",roomId).put("text",boundedText)
+                .put("sender",displayName).put("photo",resolvedPhoto.orEmpty())
+            val result = com.example.Crm.post("/api/chat",payload,token)
+            Result.success(result.getString("id"))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docRef.path)
             Result.failure(e)
         }
     }
