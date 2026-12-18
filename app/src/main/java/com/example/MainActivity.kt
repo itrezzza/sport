@@ -359,7 +359,6 @@ private fun KhateBaziMainContent(viewModel: SportsViewModel) {
                             .fillMaxHeight()
                     ) {
                         androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                          CrmStrip(currentTab, viewModel)
                           Crossfade(
                             modifier = Modifier.weight(1f),
                             targetState = currentTab,

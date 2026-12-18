@@ -195,14 +195,7 @@ object Crm {
         return state.copy(articles=extra+state.articles,sliderArticles=extra+state.sliderArticles,
             errorMessage=if(extra.isEmpty()) state.errorMessage else null)
     }
-    fun stories(state: StoryUiState,f: JSONObject): StoryUiState {
-        val extra = f.rows("stories").map {
-            val video = it.s("format")=="video"
-            StoryItem(it.key,description=it.s("title"),image=if(video) it.s("image") else it.s("url"),
-                video=if(video) StoryVideo(file=it.s("url"),coverImage=it.s("image")) else null)
-        }
-        return state.copy(items=extra+state.items,hasLoadedOnce=extra.isNotEmpty()||state.hasLoadedOnce)
-    }
+    fun stories(state: StoryUiState,f: JSONObject): StoryUiState = state
 }
 
 class CrmMessagingService : FirebaseMessagingService() {
