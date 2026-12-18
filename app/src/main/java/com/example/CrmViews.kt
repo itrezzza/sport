@@ -67,15 +67,14 @@ fun CrmStrip(tab:AppTab,vm:SportsViewModel) {
     if(playback.isFullscreen) return
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
-    val sections=mapOf("channels" to "شبکه‌ها","videos" to "ویدیوها","messages" to "پیام‌ها",
-        "notifications" to "اعلان‌ها","teams" to "تیم‌ها","standings" to "جدول","polls" to "نظرسنجی")
+    val sections=mapOf("channels" to "شبکه‌ها","teams" to "تیم‌ها","standings" to "جدول","polls" to "نظرسنجی")
     var open by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
     fun browse(link:String) {
         if(link.isNotEmpty()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(link))) }
             .onFailure { vm.showToast("پیوند باز نشد") }
     }
-    val promos=(f.rows("banners")+f.rows("ads")).filter { it.s("placement")==tab.route }
+    val promos=emptyList<JSONObject>()
     val groups=sections.filter { tab==AppTab.BROADCAST && f.rows(it.key).isNotEmpty() }
     if(promos.isNotEmpty() || groups.isNotEmpty()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=8.dp),

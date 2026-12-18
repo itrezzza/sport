@@ -1427,7 +1427,22 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playMatchHighlight(item: MatchHighlightItem) {
         if (item.id.startsWith("crm-")) {
-            Crm.feed.value.rows("highlights").find { it.key==item.id }?.let { playCrm(it,item.title) }
+            val row = Crm.feed.value.rows("highlights").find { it.key==item.id }
+            val link = row?.s("url").orEmpty()
+            if (link.startsWith("https://") || link.startsWith("http://")) {
+                clearMedia()
+                _broadcast.update {
+                    it.copy(
+                        activeProgramId = "highlight_" + item.id,
+                        activeProgramTitle = item.title,
+                        activeSourceLabel = "خلاصه بازی",
+                        streamUrl = link,
+                        qualities = emptyList(),
+                        activeQualityIndex = 0,
+                        playerStatus = "خلاصه بازی آمادهٔ پخش است."
+                    )
+                }
+            }
             return
         }
         clearMedia()
