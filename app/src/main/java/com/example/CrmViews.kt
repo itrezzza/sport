@@ -52,11 +52,17 @@ fun CrmUpdate(vm:SportsViewModel) {
     val force=eligible.any { it.optBoolean("force") }
     var hide by remember(update.key,force) { mutableStateOf(false) }
     if(!hide) AlertDialog(onDismissRequest={if(!force) hide=true},
-        title={Text("نسخه جدید "+digits(update.s("title")))}, text={Text(update.s("body"))},
-        confirmButton={Button(onClick={
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(update.s("url")))) }
-                .onFailure { vm.showToast("باز کردن پیوند ممکن نیست") }
-        }){Text("دریافت نسخه")}},
+        title={Text("نسخه جدید "+digits(update.s("title")))}, text={Column{
+            Text(update.s("body"))
+            listOf("url" to "دانلود مستقیم","myket" to "مایکت","bazaar" to "کافه بازار")
+                .filter { update.s(it.first).isNotBlank() }.forEach { (field,label) ->
+                    Button(onClick={
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(update.s(field)))) }
+                            .onFailure { vm.showToast("باز کردن پیوند ممکن نیست") }
+                    },modifier=Modifier.fillMaxWidth().padding(top=8.dp)){Text(label)}
+                }
+        }},
+        confirmButton={},
         dismissButton={if(!force) TextButton(onClick={hide=true}) { Text("بعداً") }})
 }
 
