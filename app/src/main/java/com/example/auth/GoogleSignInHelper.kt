@@ -163,7 +163,7 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "ورود با گوگل ناموفق بود.")
+            onAuthError(e.javaClass.simpleName + ": " + (e.localizedMessage ?: "ورود با گوگل ناموفق بود."))
         }
     }
 }
