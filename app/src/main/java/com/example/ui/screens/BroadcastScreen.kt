@@ -307,6 +307,7 @@ fun BroadcastScreen(
                                         )
                                         CrmAdBanner()
                                     } else {
+                                        CrmAdBanner()
                                         FeaturedMatchSlider(
                                             games = broadcastState.mergedGames,
                                             isLoading = broadcastState.isLoadingPrograms,
@@ -391,6 +392,7 @@ fun BroadcastScreen(
                                 )
                                 CrmAdBanner()
                             } else {
+                                CrmAdBanner()
                                 FeaturedMatchSlider(
                                     games = broadcastState.mergedGames,
                                     isLoading = broadcastState.isLoadingPrograms,
