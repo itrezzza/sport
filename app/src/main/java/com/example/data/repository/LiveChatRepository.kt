@@ -1,119 +1,55 @@
 package com.example.data.repository
 
 import android.content.Context
-import android.util.Log
-import com.example.R
+import com.example.auth.SessionStore
 import com.example.data.model.ChatMessage
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.snapshots
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
-import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
-enum class OperationType(val value: String) {
-    CREATE("create"),
-    UPDATE("update"),
-    DELETE("delete"),
-    LIST("list"),
-    GET("get"),
-    WRITE("write"),
-}
-
-fun handleFirestoreError(exception: Throwable, operationType: OperationType, path: String?): String {
-    val causes = generateSequence(exception) { it.cause }
-    val rootError = causes.firstOrNull { it is FirebaseFirestoreException }
-        ?: causes.firstOrNull { it !is CancellationException }
-        ?: exception
-
-    val auth = Firebase.auth
-    val currentUser = auth.currentUser
-
-    val providerInfoList = currentUser?.providerData?.map { provider ->
-        JSONObject().apply {
-            put("providerId", provider.providerId)
-            put("email", provider.email)
-        }
-    } ?: emptyList()
-
-    val authInfoJson = JSONObject().apply {
-        put("userId", currentUser?.uid)
-        put("email", currentUser?.email)
-        put("emailVerified", currentUser?.isEmailVerified)
-        put("tenantId", currentUser?.tenantId)
-        put("providerInfo", JSONArray(providerInfoList))
+class LiveChatRepository {
+    constructor(context: Context) {
+        SessionStore.init(context)
     }
 
-    val errorInfoJson = JSONObject().apply {
-        put("error", rootError.message ?: rootError.toString())
-        put("operationType", operationType.value)
-        put("path", path)
-        put("authInfo", authInfoJson)
-    }
+    private fun requireUserId(): String =
+        SessionStore.user.value?.uid?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("User must be signed in with Google before accessing chat.")
 
-    val jsonString = errorInfoJson.toString()
-    Log.e("FirestoreError", "Firestore Error: $jsonString")
-    return jsonString
-}
-
-class LiveChatRepository(
-    private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
-) {
-    constructor(context: Context) : this(
-        db = FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        ),
-        auth = Firebase.auth
-    )
-
-    private fun requireUserId(): String {
-        return auth.currentUser?.uid
-            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
-    }
+    private fun requireToken(): String =
+        SessionStore.token?.takeIf { it.isNotBlank() } ?: error("ورود لازم است")
 
     fun observeRoomMessages(rawRoomId: String, limit: Long = 80L): Flow<List<ChatMessage>> = flow {
-        val uid = requireUserId()
+        requireUserId()
         val roomId = sanitizeRoomId(rawRoomId)
-        val path = "match_rooms/$roomId/messages"
-        emitAll(
-            db.collection("match_rooms")
-                .document(roomId)
-                .collection("messages")
-                .orderBy("createdAt", Query.Direction.ASCENDING)
-                .limitToLast(limit)
-                .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjects(
-                        ChatMessage::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+        while (true) {
+            val json = com.example.Crm.get("/api/chat/$roomId?limit=$limit", requireToken())
+            val arr = json.optJSONArray("messages")
+            val out = mutableListOf<ChatMessage>()
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val m = arr.optJSONObject(i) ?: continue
+                    val millis = m.optLong("createdAt", 0L)
+                    out.add(
+                        ChatMessage(
+                            id = m.optString("id"),
+                            roomId = m.optString("roomId", roomId),
+                            userId = m.optString("userId"),
+                            senderName = m.optString("senderName"),
+                            photoUrl = m.optString("photoUrl"),
+                            text = m.optString("text"),
+                            createdAt = if (millis > 0) Timestamp(millis / 1000, ((millis % 1000) * 1_000_000).toInt()) else null
+                        )
                     )
                 }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
-                    }
-                    throw error
-                }
-        )
+            }
+            emit(out)
+            delay(4000L)
+        }
     }
 
     suspend fun sendMessage(
@@ -122,7 +58,7 @@ class LiveChatRepository(
         senderNameOverride: String? = null,
         photoUrlOverride: String? = null
     ): Result<String> {
-        val uid = try {
+        try {
             requireUserId()
         } catch (e: Exception) {
             return Result.failure(e)
@@ -131,23 +67,16 @@ class LiveChatRepository(
         if (cleanText.isEmpty()) {
             return Result.failure(IllegalArgumentException("متن پیام نمی‌تواند خالی باشد."))
         }
-        val boundedText = cleanText.take(300)
         val roomId = sanitizeRoomId(rawRoomId)
         val displayName = (senderNameOverride?.takeIf { it.isNotBlank() }
-            ?: auth.currentUser?.displayName?.takeIf { it.isNotBlank() }
-            ?: "تماشاگر beIN")
-            .trim()
-            .take(60)
-
+            ?: SessionStore.user.value?.displayName?.takeIf { it.isNotBlank() }
+            ?: "تماشاگر beIN").trim().take(60)
         val resolvedPhoto = (photoUrlOverride?.takeIf { it.isNotBlank() }
-            ?: auth.currentUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() })
-            ?.take(500)
-
+            ?: SessionStore.user.value?.photoUrl?.takeIf { it.isNotBlank() })?.take(500)
         return try {
-            val token = auth.currentUser?.getIdToken(false)?.await()?.token ?: error("ورود لازم است")
-            val payload = JSONObject().put("room",roomId).put("text",boundedText)
-                .put("sender",displayName).put("photo",resolvedPhoto.orEmpty())
-            val result = com.example.Crm.post("/api/chat",payload,token)
+            val payload = JSONObject().put("room", roomId).put("text", cleanText.take(300))
+                .put("sender", displayName).put("photo", resolvedPhoto.orEmpty())
+            val result = com.example.Crm.post("/api/chat", payload, requireToken())
             Result.success(result.getString("id"))
         } catch (e: CancellationException) {
             throw e
@@ -167,17 +96,16 @@ class LiveChatRepository(
         if (!SAFE_ID_REGEX.matches(cleanMsgId)) {
             return Result.failure(IllegalArgumentException("شناسهٔ پیام معتبر نیست."))
         }
-        val docRef = db.collection("match_rooms")
-            .document(roomId)
-            .collection("messages")
-            .document(cleanMsgId)
         return try {
-            docRef.delete().await()
+            com.example.Crm.post(
+                "/api/chat/delete",
+                JSONObject().put("room", roomId).put("id", cleanMsgId),
+                requireToken()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docRef.path)
             Result.failure(e)
         }
     }

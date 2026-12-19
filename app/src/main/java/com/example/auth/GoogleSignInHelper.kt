@@ -37,16 +37,10 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
-    }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
-}
+fun authStateFlow(): Flow<AppUser?> = SessionStore.user
 
 
-private suspend fun signInViaServer(googleIdToken: String) {
+private suspend fun signInViaServer(context: Context, googleIdToken: String) {
     val body = org.json.JSONObject().put("idToken", googleIdToken).toString()
     val conn = (java.net.URL("https://crm.livedub.ir/api/auth/google").openConnection() as java.net.HttpURLConnection).apply {
         requestMethod = "POST"
@@ -58,9 +52,19 @@ private suspend fun signInViaServer(googleIdToken: String) {
     conn.outputStream.use { it.write(body.toByteArray()) }
     val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
         .bufferedReader().readText()
-    val customToken = org.json.JSONObject(text).optString("customToken")
-    if (customToken.isBlank()) throw IllegalStateException("server auth failed")
-    Firebase.auth.signInWithCustomToken(customToken).await()
+    val json = org.json.JSONObject(text)
+    val sessionToken = json.optString("sessionToken")
+    if (sessionToken.isBlank()) throw IllegalStateException("server auth failed")
+    SessionStore.save(
+        context,
+        sessionToken,
+        AppUser(
+            uid = json.optString("uid"),
+            displayName = json.optString("name").ifBlank { null },
+            email = json.optString("email").ifBlank { null },
+            photoUrl = json.optString("picture").ifBlank { null }
+        )
+    )
 }
 
 fun attemptAutoSignIn(
@@ -70,7 +74,8 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    SessionStore.init(context)
+    if (SessionStore.user.value != null) {
         onAuthSuccess()
         return
     }
@@ -102,7 +107,7 @@ fun attemptAutoSignIn(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                signInViaServer(googleIdToken)
+                signInViaServer(context, googleIdToken)
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -146,7 +151,7 @@ fun onGoogleSignInClicked(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                signInViaServer(googleIdToken)
+                signInViaServer(context, googleIdToken)
                 onAuthSuccess()
             } else {
                 onAuthError("نوع اعتبار گوگل پشتیبانی نمی‌شود.")
@@ -175,7 +180,7 @@ fun signOutGoogleAndFirebase(
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                SessionStore.clear()
                 onSignOutComplete()
             }
         }

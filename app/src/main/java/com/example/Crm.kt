@@ -88,6 +88,17 @@ object Crm {
             }
         }
 
+    suspend fun get(path: String, token: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            val b = Request.Builder().url(base + path)
+            if (token != null) b.header("Authorization", "Bearer $token")
+            client.newCall(b.build()).execute().use { r ->
+                val json = JSONObject(r.body?.string().orEmpty())
+                if (!r.isSuccessful) error(json.optString("detail", "خطا در دریافت"))
+                json
+            }
+        }
+
     suspend fun vote(ctx: Context, id: String, index: Int) = withContext(Dispatchers.IO) {
         post("/api/vote/$id", JSONObject().put("deviceId",device(ctx)).put("choice",index))
     }
