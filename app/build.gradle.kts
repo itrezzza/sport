@@ -21,7 +21,7 @@ android {
     val panel = providers.gradleProperty("CRM_URL").orNull ?: error("Set CRM_URL in gradle.properties")
     require(panel.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/?")))
     buildConfigField("String", "CRM_URL", "\"$panel\"")
-    versionName = "1.9"
+    versionName = "1.9.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
