@@ -45,6 +45,24 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
+
+private suspend fun signInViaServer(googleIdToken: String) {
+    val body = org.json.JSONObject().put("idToken", googleIdToken).toString()
+    val conn = (java.net.URL("https://crm.livedub.ir/api/auth/google").openConnection() as java.net.HttpURLConnection).apply {
+        requestMethod = "POST"
+        setRequestProperty("Content-Type", "application/json")
+        doOutput = true
+        connectTimeout = 15000
+        readTimeout = 15000
+    }
+    conn.outputStream.use { it.write(body.toByteArray()) }
+    val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
+        .bufferedReader().readText()
+    val customToken = org.json.JSONObject(text).optString("customToken")
+    if (customToken.isBlank()) throw IllegalStateException("server auth failed")
+    Firebase.auth.signInWithCustomToken(customToken).await()
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -84,8 +102,12 @@ fun attemptAutoSignIn(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                Firebase.auth.signInWithCredential(authCredential).await()
+                try {
+                    signInViaServer(googleIdToken)
+                } catch (_: Exception) {
+                    val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+                    Firebase.auth.signInWithCredential(authCredential).await()
+                }
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -129,8 +151,12 @@ fun onGoogleSignInClicked(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                Firebase.auth.signInWithCredential(authCredential).await()
+                try {
+                    signInViaServer(googleIdToken)
+                } catch (_: Exception) {
+                    val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+                    Firebase.auth.signInWithCredential(authCredential).await()
+                }
                 onAuthSuccess()
             } else {
                 onAuthError("نوع اعتبار گوگل پشتیبانی نمی‌شود.")
