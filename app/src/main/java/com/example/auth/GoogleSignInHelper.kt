@@ -21,6 +21,8 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +42,7 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
 fun authStateFlow(): Flow<AppUser?> = SessionStore.user
 
 
-private suspend fun signInViaServer(context: Context, googleIdToken: String) {
+private suspend fun signInViaServer(context: Context, googleIdToken: String) = withContext(Dispatchers.IO) {
     val body = org.json.JSONObject().put("idToken", googleIdToken).toString()
     val conn = (java.net.URL("https://crm.livedub.ir/api/auth/google").openConnection() as java.net.HttpURLConnection).apply {
         requestMethod = "POST"
