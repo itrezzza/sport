@@ -165,3 +165,32 @@ fun signOutGoogleAndFirebase(
         }
     }
 }
+
+fun emailAuth(
+    email: String,
+    password: String,
+    signUp: Boolean,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    if (!email.contains("@") || password.length < 6) {
+        onAuthError("ایمیل معتبر و رمز حداقل ۶ حرفی وارد کن.")
+        return
+    }
+    scope.launch {
+        try {
+            if (signUp) Firebase.auth.createUserWithEmailAndPassword(email, password).await()
+            else Firebase.auth.signInWithEmailAndPassword(email, password).await()
+            onAuthSuccess()
+        } catch (e: Exception) {
+            onAuthError(when {
+                e.message?.contains("already in use", true) == true -> "این ایمیل قبلاً ثبت شده؛ وارد شو."
+                e.message?.contains("password is invalid", true) == true ||
+                e.message?.contains("credential", true) == true -> "ایمیل یا رمز اشتباهه."
+                e.message?.contains("no user record", true) == true -> "حسابی با این ایمیل نیست؛ ثبت‌نام کن."
+                else -> "ورود انجام نشد؛ اینترنت رو چک کن و دوباره بزن."
+            })
+        }
+    }
+}
