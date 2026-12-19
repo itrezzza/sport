@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.ImageLoader
+import coil.decode.GifDecoder
 import com.example.data.model.*
 import com.example.data.network.SportsRepository
 import com.example.ui.viewmodel.SportsViewModel
@@ -131,7 +133,8 @@ fun CrmAdBanner(modifier:Modifier=Modifier) {
     val f by Crm.feed.collectAsStateWithLifecycle()
     val ctx=LocalContext.current
     val ad=f.rows("ads").firstOrNull { it.s("placement")=="broadcast" && it.s("image").isNotBlank() } ?: return
-    AsyncImage(model=ad.s("image"),contentDescription=ad.s("title"),
+    val loader=remember(ctx){ImageLoader.Builder(ctx).components{add(GifDecoder.Factory())}.build()}
+    AsyncImage(model=ad.s("image"),contentDescription=ad.s("title"),imageLoader=loader,
         contentScale=androidx.compose.ui.layout.ContentScale.Crop,
         modifier=modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)
             .height(72.dp)

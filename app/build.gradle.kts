@@ -17,11 +17,11 @@ android {
     applicationId = "com.beintvco.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
+    versionCode = 13
     val panel = providers.gradleProperty("CRM_URL").orNull ?: error("Set CRM_URL in gradle.properties")
     require(panel.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/?")))
     buildConfigField("String", "CRM_URL", "\"$panel\"")
-    versionName = "2.1"
+    versionName = "2.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -110,6 +110,7 @@ dependencies {
   // implementation(libs.androidx.room.ktx)
   // implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  implementation(libs.coil.gif)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:
