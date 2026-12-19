@@ -102,12 +102,7 @@ fun attemptAutoSignIn(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                try {
-                    signInViaServer(googleIdToken)
-                } catch (_: Exception) {
-                    val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                    Firebase.auth.signInWithCredential(authCredential).await()
-                }
+                signInViaServer(googleIdToken)
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -151,12 +146,7 @@ fun onGoogleSignInClicked(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                try {
-                    signInViaServer(googleIdToken)
-                } catch (_: Exception) {
-                    val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                    Firebase.auth.signInWithCredential(authCredential).await()
-                }
+                signInViaServer(googleIdToken)
                 onAuthSuccess()
             } else {
                 onAuthError("نوع اعتبار گوگل پشتیبانی نمی‌شود.")
