@@ -607,7 +607,7 @@ private fun KhateBaziMainContent(
                                 playerController = playerController,
                                 runWithNotificationPermission = runWithNotificationPermission,
                                 isChatOpen = isChatOpen,
-                                onToggleChat = toggleChatCallback,
+                                onToggleChat = null,
                                 inlineChatOverlay = inlineChatOverlay
                             )
                           }
@@ -633,7 +633,7 @@ private fun KhateBaziMainContent(
             onGoogleSignIn = onGoogleSignIn,
             onSignOut = handleSignOut,
             isChatOpen = isChatOpen,
-            onToggleChat = toggleChatCallback,
+            onToggleChat = null,
             fullscreenChatOverlay = fullscreenChatOverlay,
             runWithNotificationPermission = runWithNotificationPermission
         )
