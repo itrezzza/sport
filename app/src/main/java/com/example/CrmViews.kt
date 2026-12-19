@@ -129,10 +129,10 @@ fun CrmStrip(tab:AppTab,vm:SportsViewModel) {
 }
 
 @Composable
-fun CrmAdBanner(modifier:Modifier=Modifier) {
+fun CrmAdBanner(modifier:Modifier=Modifier,placement:String="broadcast") {
     val f by Crm.feed.collectAsStateWithLifecycle()
     val ctx=LocalContext.current
-    val ad=f.rows("ads").firstOrNull { it.s("placement")=="broadcast" && it.s("image").isNotBlank() } ?: return
+    val ad=f.rows("ads").firstOrNull { it.s("placement")==placement && it.s("image").isNotBlank() } ?: return
     val loader=remember(ctx){ImageLoader.Builder(ctx).components{add(GifDecoder.Factory())}.build()}
     AsyncImage(model=ad.s("image"),contentDescription=ad.s("title"),imageLoader=loader,
         contentScale=androidx.compose.ui.layout.ContentScale.Crop,

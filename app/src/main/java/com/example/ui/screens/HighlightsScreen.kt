@@ -152,6 +152,7 @@ fun HighlightsScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                item(key = "ad_highlights") { com.example.CrmAdBanner(placement = "highlights") }
                 item(key = "highlights_header") {
                     HighlightsScreenHeader(
                         totalCount = filteredHighlights.size,

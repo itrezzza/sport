@@ -198,6 +198,7 @@ fun ScoresScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
         ) {
+            item(key = "ad_scores") { com.example.CrmAdBanner(placement = "scores") }
             // 1. Tactile Sport Pill Selector Bar
             item(key = "scores_sport_tabs", contentType = "sport_tabs") {
                 ScoresSportTabBar(

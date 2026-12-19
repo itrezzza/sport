@@ -17,11 +17,11 @@ android {
     applicationId = "com.beintvco.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 14
+    versionCode = 15
     val panel = providers.gradleProperty("CRM_URL").orNull ?: error("Set CRM_URL in gradle.properties")
     require(panel.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/?")))
     buildConfigField("String", "CRM_URL", "\"$panel\"")
-    versionName = "2.3"
+    versionName = "2.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

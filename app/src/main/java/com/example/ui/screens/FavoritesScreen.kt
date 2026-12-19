@@ -195,6 +195,7 @@ fun FavoritesScreen(
         contentPadding = PaddingValues(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        item(key = "ad_favorites") { com.example.CrmAdBanner(placement = "favorites") }
         // 1. Followed Teams Rail
         item(key = "followed_teams_section", contentType = "followed_teams_section") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

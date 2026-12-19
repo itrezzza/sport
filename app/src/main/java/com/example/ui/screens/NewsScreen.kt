@@ -144,6 +144,7 @@ fun NewsScreen(
                 contentPadding = PaddingValues(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                item(key = "ad_news") { com.example.CrmAdBanner(placement = "news") }
                 if (newsState.isLoading && !hasAnyLoaded) {
                     item(key = "news_loading_skeleton") {
                         Column(
