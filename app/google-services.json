@@ -51,6 +51,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "813641785034-v60kdqqgdqv5brqbp2gshtfs9dbti80d.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.beintvco.app",
+            "certificate_hash": "20b0c9d637e732f10842598da0930672def0c142"
+          }
+        },
+        {
           "client_id": "813641785034-t04vacd6fsmqin5daurvrg3eaqkjhkh1.apps.googleusercontent.com",
           "client_type": 3
         }
