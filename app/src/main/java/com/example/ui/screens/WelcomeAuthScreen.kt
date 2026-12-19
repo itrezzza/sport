@@ -131,14 +131,11 @@ fun WelcomeAuthScreen(
     isSigningIn: Boolean,
     authError: String?,
     onGoogleSignIn: (preferredNickname: String?) -> Unit,
-    onEmailAuth: (email: String, password: String, signUp: Boolean, preferredNickname: String?) -> Unit = { _, _, _, _ -> },
     onContinueAsGuest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var authMode by rememberSaveable { mutableStateOf(WelcomeAuthMode.SIGN_IN) }
     var nicknameDraft by rememberSaveable(initialNickname) { mutableStateOf(initialNickname) }
-    var emailDraft by rememberSaveable { mutableStateOf("") }
-    var passwordDraft by rememberSaveable { mutableStateOf("") }
     val reducedMotion = rememberReducedMotionEnabled()
 
     Box(
@@ -437,57 +434,6 @@ fun WelcomeAuthScreen(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                         )
                                     }
-                                }
-
-
-                                OutlinedTextField(
-                                    value = emailDraft,
-                                    onValueChange = { emailDraft = it.trim() },
-                                    singleLine = true,
-                                    label = { Text("ایمیل", color = Color.White.copy(alpha = 0.78f)) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                        focusedBorderColor = Color.White.copy(alpha = 0.65f),
-                                        unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                                        focusedContainerColor = Color.White.copy(alpha = 0.09f),
-                                        unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                                        cursorColor = Color.White
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = passwordDraft,
-                                    onValueChange = { passwordDraft = it },
-                                    singleLine = true,
-                                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                                    label = { Text("رمز عبور", color = Color.White.copy(alpha = 0.78f)) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                                        focusedBorderColor = Color.White.copy(alpha = 0.65f),
-                                        unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                                        focusedContainerColor = Color.White.copy(alpha = 0.09f),
-                                        unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                                        cursorColor = Color.White
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(StadiumTurfEmerald)
-                                        .clickable(enabled = !isSigningIn) {
-                                            onEmailAuth(emailDraft, passwordDraft,
-                                                authMode == WelcomeAuthMode.SIGN_UP,
-                                                nicknameDraft.trim().takeIf { it.isNotBlank() })
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        if (authMode == WelcomeAuthMode.SIGN_UP) "ثبت‌نام با ایمیل" else "ورود با ایمیل",
-                                        color = Color.White, style = MaterialTheme.typography.titleSmall
-                                    )
                                 }
 
                                 // Primary Liquid Glass Google Sign-In / Sign-Up Button
