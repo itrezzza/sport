@@ -284,6 +284,7 @@ fun BroadcastScreen(
                                     label = "wideBroadcastHeroSwap"
                                 ) { playing ->
                                     if (playing) {
+                                      Column {
                                         BroadcastPlayerStage(
                                             activeProgramId = broadcastState.activeProgramId,
                                             programTitle = broadcastState.activeProgramTitle,
@@ -306,13 +307,16 @@ fun BroadcastScreen(
                                             enablePremierLeagueBroadcastHud = true
                                         )
                                         CrmAdBanner()
+                                      }
                                     } else {
+                                      Column {
                                         FeaturedMatchSlider(
                                             games = broadcastState.mergedGames,
                                             isLoading = broadcastState.isLoadingPrograms,
                                             onGameClick = onMergedGameClick
                                         )
                                         CrmAdBanner()
+                                      }
                                     }
                                 }
                             }
@@ -368,6 +372,7 @@ fun BroadcastScreen(
                             label = "compactBroadcastHeroSwap"
                         ) { playing ->
                             if (playing) {
+                              Column {
                                 BroadcastPlayerStage(
                                     activeProgramId = broadcastState.activeProgramId,
                                     programTitle = broadcastState.activeProgramTitle,
@@ -391,13 +396,16 @@ fun BroadcastScreen(
                                     enablePremierLeagueBroadcastHud = true
                                 )
                                 CrmAdBanner()
+                              }
                             } else {
+                              Column {
                                 FeaturedMatchSlider(
                                     games = broadcastState.mergedGames,
                                     isLoading = broadcastState.isLoadingPrograms,
                                     onGameClick = onMergedGameClick
                                 )
                                 CrmAdBanner()
+                              }
                             }
                         }
                     }
