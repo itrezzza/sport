@@ -307,21 +307,6 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
                         onGoogleSignIn = { preferredNickname ->
                             triggerGoogleSignIn(preferredNickname)
                         },
-                        onEmailAuth = { email, password, signUp, preferredNickname ->
-                            if (!isSigningIn) {
-                                isSigningIn = true
-                                authError = null
-                                emailAuth(email, password, signUp,
-                                    onAuthSuccess = {
-                                        if (!preferredNickname.isNullOrBlank()) viewModel.updateChatNickname(preferredNickname)
-                                        viewModel.completeAuthOnboarding()
-                                        isSigningIn = false
-                                        viewModel.showToast("ورود با موفقیت انجام شد.")
-                                    },
-                                    onAuthError = { message -> isSigningIn = false; authError = message },
-                                    scope = authScope)
-                            }
-                        },
                         onContinueAsGuest = {
                             authError = null
                             viewModel.completeAuthOnboarding()
