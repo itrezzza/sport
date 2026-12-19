@@ -73,6 +73,7 @@ class LiveChatViewModel(
     fun sendMessage(
         text: String,
         senderNameOverride: String? = null,
+        photoUrlOverride: String? = null,
         onFailure: (String) -> Unit = {}
     ) {
         val roomKey = _activeRoomKey.value ?: return
@@ -83,7 +84,8 @@ class LiveChatViewModel(
             val res = repository.sendMessage(
                 rawRoomId = roomKey,
                 text = text,
-                senderNameOverride = senderNameOverride
+                senderNameOverride = senderNameOverride,
+                photoUrlOverride = photoUrlOverride
             )
             _isSending.value = false
             res.onFailure { err ->

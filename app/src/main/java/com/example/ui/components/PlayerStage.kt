@@ -1002,6 +1002,8 @@ fun FullscreenBroadcastPlayerOverlay(
     BackHandler {
         if (isMultiViewPickerOpen) {
             onCloseMultiViewPicker()
+        } else if (isChatOpen && onToggleChat != null) {
+            onToggleChat()
         } else {
             controller.showFullscreenQualityMenu = false
             onExitFullscreen()

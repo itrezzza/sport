@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -140,7 +141,10 @@ fun BroadcastScreen(
     playerController: BroadcastPlayerController? = null,
     broadcastTelemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry(),
     liveScoreLeagues: List<LeagueGroup> = emptyList(),
-    onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null
+    onOpenMatchDetail: ((MatchSummary, String, Int) -> Unit)? = null,
+    isChatOpen: Boolean = false,
+    onToggleChat: (() -> Unit)? = null,
+    chatOverlayContent: (@Composable BoxScope.() -> Unit)? = null
 ) {
     var scheduleTab by rememberSaveable { mutableStateOf(BroadcastScheduleTab.ALL) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
@@ -293,6 +297,9 @@ fun BroadcastScreen(
                                             onClosePlayer = onClosePlayer,
                                             onPlayerError = onPlayerError,
                                             controller = playerController,
+                                            isChatOpen = isChatOpen,
+                                            onToggleChat = onToggleChat,
+                                            chatOverlayContent = chatOverlayContent,
                                             telemetry = broadcastTelemetry,
                                             onOpenMatchDetail = onOpenMatchDetail,
                                             enablePremierLeagueBroadcastHud = true
@@ -373,6 +380,9 @@ fun BroadcastScreen(
                                     onPlayerError = onPlayerError,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                     controller = playerController,
+                                    isChatOpen = isChatOpen,
+                                    onToggleChat = onToggleChat,
+                                    chatOverlayContent = chatOverlayContent,
                                     telemetry = broadcastTelemetry,
                                     onOpenMatchDetail = onOpenMatchDetail,
                                     enablePremierLeagueBroadcastHud = true

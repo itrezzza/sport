@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Scoreboard
@@ -129,7 +130,12 @@ fun KhateBaziTopBar(
     onRefreshClick: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onToggleTheme: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSignedIn: Boolean = false,
+    userInitial: String? = null,
+    avatarId: String? = null,
+    profilePhotoPath: String? = null,
+    onOpenAccount: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -254,6 +260,41 @@ fun KhateBaziTopBar(
                             tint = if (dark) SolarGold else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(19.dp)
                         )
+                    }
+                }
+
+                if (onOpenAccount != null) {
+                    TopBarActionCircle(
+                        onClick = onOpenAccount,
+                        isActive = isSignedIn,
+                        testTag = "topbar_account_button"
+                    ) {
+                        val hasAvatarOrPhoto = !profilePhotoPath.isNullOrBlank() ||
+                            (!avatarId.isNullOrBlank() && UserAvatarPreset.byId(avatarId) != null)
+                        if (hasAvatarOrPhoto) {
+                            UserAvatarBadge(
+                                avatarId = avatarId,
+                                size = 32.dp,
+                                customPhotoPath = profilePhotoPath,
+                                fallbackInitial = userInitial,
+                                showBorder = false
+                            )
+                        } else if (isSignedIn && !userInitial.isNullOrBlank()) {
+                            Text(
+                                text = userInitial.take(1).uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Black,
+                                color = if (isDark) BroadcastCyan else MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.PersonOutline,
+                                contentDescription = "حساب کاربری",
+                                tint = if (isSignedIn) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }

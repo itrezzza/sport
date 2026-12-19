@@ -1,0 +1,76 @@
+{
+  "project_info": {
+    "project_number": "813641785034",
+    "project_id": "gen-lang-client-0601008318",
+    "storage_bucket": "gen-lang-client-0601008318.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:813641785034:android:7d09d458b55598d2f71e33",
+        "android_client_info": {
+          "package_name": "com.aistudio.khatebazi.kxmpzq"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "813641785034-4i0jc79l1mq9k3csmp1d95br7fphckro.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.khatebazi.kxmpzq",
+            "certificate_hash": "cb6a6ea2135ff089050a04c6fc5374a76b842add"
+          }
+        },
+        {
+          "client_id": "813641785034-t04vacd6fsmqin5daurvrg3eaqkjhkh1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCj0vFQCUsZHXW1Wem2NcjQ2dCi19yQbAA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "813641785034-t04vacd6fsmqin5daurvrg3eaqkjhkh1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:813641785034:android:f35942daf820cd48f71e33",
+        "android_client_info": {
+          "package_name": "com.beintvco.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "813641785034-t04vacd6fsmqin5daurvrg3eaqkjhkh1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCj0vFQCUsZHXW1Wem2NcjQ2dCi19yQbAA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "813641785034-t04vacd6fsmqin5daurvrg3eaqkjhkh1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

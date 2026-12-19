@@ -32,6 +32,10 @@ class SettingsStore(private val context: Context) {
         val NOTIF_LEAD_MINUTES = intPreferencesKey("notif_lead_minutes")
         val WATCHED_MATCHES_JSON = stringPreferencesKey("watched_matches_json")
         val FAVORITE_TEAMS_JSON = stringPreferencesKey("favorite_teams_json")
+        val AUTH_ONBOARDING_COMPLETED = booleanPreferencesKey("auth_onboarding_completed")
+        val CHAT_NICKNAME = stringPreferencesKey("chat_nickname")
+        val CHAT_AVATAR_ID = stringPreferencesKey("chat_avatar_id")
+        val PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
     }
 
     val settingsFlow: Flow<ConnectionSettings> = context.dataStore.data.map { prefs ->
@@ -62,6 +66,22 @@ class SettingsStore(private val context: Context) {
 
     val favoriteTeamsFlow: Flow<List<FavoriteTeam>> = context.dataStore.data.map { prefs ->
         decodeFavoriteTeams(prefs[Keys.FAVORITE_TEAMS_JSON])
+    }
+
+    val authOnboardingCompletedFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AUTH_ONBOARDING_COMPLETED] ?: false
+    }
+
+    val chatNicknameFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.CHAT_NICKNAME].orEmpty()
+    }
+
+    val chatAvatarIdFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.CHAT_AVATAR_ID].orEmpty().ifBlank { "striker" }
+    }
+
+    val profilePhotoPathFlow: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.PROFILE_PHOTO_PATH].orEmpty()
     }
 
     suspend fun setSelectedSource(source: BroadcastSource) {
@@ -109,6 +129,30 @@ class SettingsStore(private val context: Context) {
                 arr.put(obj)
             }
             prefs[Keys.FAVORITE_TEAMS_JSON] = arr.toString()
+        }
+    }
+
+    suspend fun setAuthOnboardingCompleted(completed: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTH_ONBOARDING_COMPLETED] = completed
+        }
+    }
+
+    suspend fun setChatNickname(nickname: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CHAT_NICKNAME] = nickname.trim().take(40)
+        }
+    }
+
+    suspend fun setChatAvatarId(avatarId: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CHAT_AVATAR_ID] = avatarId.trim().take(32).ifBlank { "striker" }
+        }
+    }
+
+    suspend fun setProfilePhotoPath(path: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PROFILE_PHOTO_PATH] = path.trim()
         }
     }
 

@@ -11,11 +11,16 @@ import org.json.JSONObject
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.File
+import java.io.FileOutputStream
 import com.example.R
 import com.example.data.model.AppTab
 import com.example.data.model.BroadcastFilter
@@ -246,6 +251,18 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private val _startupState = MutableStateFlow(AppStartupState())
     val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()
 
+    private val _authOnboardingCompleted = MutableStateFlow<Boolean?>(null)
+    val authOnboardingCompleted: StateFlow<Boolean?> = _authOnboardingCompleted.asStateFlow()
+
+    private val _chatNickname = MutableStateFlow("")
+    val chatNickname: StateFlow<String> = _chatNickname.asStateFlow()
+
+    private val _chatAvatarId = MutableStateFlow("striker")
+    val chatAvatarId: StateFlow<String> = _chatAvatarId.asStateFlow()
+
+    private val _profilePhotoPath = MutableStateFlow("")
+    val profilePhotoPath: StateFlow<String> = _profilePhotoPath.asStateFlow()
+
     private var pendingDeepLinkMatchId: String? = null
     private var hasLoadedLocalConfig = false
     private var hasStartedSecondaryTasks = false
@@ -271,6 +288,109 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         runStartupInitialization()
+    }
+
+    fun completeAuthOnboarding() {
+        _authOnboardingCompleted.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { settingsStore.setAuthOnboardingCompleted(true) }
+        }
+    }
+
+    fun updateChatNickname(nickname: String) {
+        val cleaned = nickname.trim().take(40)
+        _chatNickname.value = cleaned
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { settingsStore.setChatNickname(cleaned) }
+        }
+    }
+
+    fun updateChatAvatar(avatarId: String) {
+        val cleaned = avatarId.trim().take(32).ifBlank { "striker" }
+        _chatAvatarId.value = cleaned
+        _profilePhotoPath.value = ""
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                deleteStoredProfilePhotos()
+                settingsStore.setProfilePhotoPath("")
+                settingsStore.setChatAvatarId(cleaned)
+            }
+        }
+    }
+
+    fun saveProfilePhotoFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val appContext = getApplication<Application>().applicationContext
+            val savedPath = runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, bounds)
+                }
+                val rawWidth = bounds.outWidth
+                val rawHeight = bounds.outHeight
+                if (rawWidth <= 0 || rawHeight <= 0) return@runCatching null
+
+                var sampleSize = 1
+                while (rawWidth / sampleSize > 1024 || rawHeight / sampleSize > 1024) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                val decoded = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                } ?: return@runCatching null
+
+                val side = minOf(decoded.width, decoded.height)
+                val xOffset = (decoded.width - side) / 2
+                val yOffset = (decoded.height - side) / 2
+                val cropped = Bitmap.createBitmap(decoded, xOffset, yOffset, side, side)
+                if (cropped !== decoded) decoded.recycle()
+
+                val targetSize = minOf(side, 320)
+                val finalBitmap = if (side > targetSize) {
+                    Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true).also {
+                        if (it !== cropped) cropped.recycle()
+                    }
+                } else {
+                    cropped
+                }
+
+                deleteStoredProfilePhotos()
+                val outFile = File(appContext.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(outFile).use { fos ->
+                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+                }
+                finalBitmap.recycle()
+                outFile.absolutePath
+            }.getOrNull()
+
+            if (!savedPath.isNullOrBlank()) {
+                _profilePhotoPath.value = savedPath
+                runCatching { settingsStore.setProfilePhotoPath(savedPath) }
+                showToast("عکس پروفایل ذخیره شد.")
+            } else {
+                showToast("امکان بارگذاری این تصویر وجود نداشت.")
+            }
+        }
+    }
+
+    fun clearProfilePhoto() {
+        _profilePhotoPath.value = ""
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                deleteStoredProfilePhotos()
+                settingsStore.setProfilePhotoPath("")
+            }
+        }
+        showToast("عکس پروفایل حذف شد.")
+    }
+
+    private fun deleteStoredProfilePhotos() {
+        val dir = getApplication<Application>().applicationContext.filesDir
+        dir.listFiles()?.forEach { file ->
+            if (file.name.startsWith("profile_avatar_") && file.name.endsWith(".jpg")) {
+                file.delete()
+            }
+        }
     }
 
     private fun isNetworkAvailable(): Boolean {
@@ -314,6 +434,15 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                     val n = async { runCatching { settingsStore.notificationSettingsFlow.first() }.getOrDefault(NotificationSettings()) }
                     val w = async { runCatching { settingsStore.watchedMatchesFlow.first() }.getOrDefault(emptyMap()) }
                     val f = async { runCatching { settingsStore.favoriteTeamsFlow.first() }.getOrDefault(emptyList()) }
+                    val authDone = async { runCatching { settingsStore.authOnboardingCompletedFlow.first() }.getOrDefault(false) }
+                    val nickname = async { runCatching { settingsStore.chatNicknameFlow.first() }.getOrDefault("") }
+                    val avatarId = async { runCatching { settingsStore.chatAvatarIdFlow.first() }.getOrDefault("striker") }
+                    val photoPath = async { runCatching { settingsStore.profilePhotoPathFlow.first() }.getOrDefault("") }
+                    _authOnboardingCompleted.value = authDone.await()
+                    _chatNickname.value = nickname.await()
+                    _chatAvatarId.value = avatarId.await()
+                    val loadedPhoto = photoPath.await()
+                    _profilePhotoPath.value = if (loadedPhoto.isNotBlank() && File(loadedPhoto).exists()) loadedPhoto else ""
                     Quadruple(s.await(), n.await(), w.await(), f.await())
                 }
                 _settings.value = saved

@@ -75,8 +75,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChatMessage
 import com.example.data.network.SportsRepository
+import com.example.ui.theme.BeinViolet
+import com.example.ui.theme.BeinVioletBright
 import com.example.ui.theme.BroadcastCyan
-import com.example.ui.theme.ElectricLime
 import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.MidnightBg
 import com.example.ui.theme.MidnightBorder
@@ -107,7 +108,8 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
     onSignOut: () -> Unit,
     onSendMessage: (String) -> Unit,
     onDeleteMessage: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    localProfilePhotoPath: String? = null
 ) {
     AnimatedVisibility(
         visible = isOpen,
@@ -159,8 +161,8 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                 .imePadding()
                 .testTag("live_chat_slide_out_panel"),
             shape = RoundedCornerShape(16.dp),
-            color = MidnightBg.copy(alpha = 0.68f),
-            border = BorderStroke(1.dp, ElectricLime.copy(alpha = 0.25f))
+            color = MidnightBg.copy(alpha = 0.74f),
+            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.30f))
         ) {
             Column(
                 modifier = Modifier
@@ -212,31 +214,25 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                         if (currentUserId != null) {
                             IconButton(
                                 onClick = onSignOut,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(36.dp)
-                                    .testTag("chat_sign_out_button")
+                                modifier = Modifier.testTag("chat_sign_out_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.Logout,
                                     contentDescription = "خروج از حساب گوگل",
-                                    tint = Color.White.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(16.dp)
+                                    tint = Color.White.copy(alpha = 0.80f),
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                         IconButton(
                             onClick = onClose,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(36.dp)
-                                .testTag("chat_overlay_close_button")
+                            modifier = Modifier.testTag("chat_overlay_close_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "بستن چت زنده",
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -256,12 +252,12 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = ElectricLime.copy(alpha = 0.16f)
+                                color = BroadcastCyan.copy(alpha = 0.16f)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Forum,
                                     contentDescription = null,
-                                    tint = ElectricLime,
+                                    tint = BroadcastCyan,
                                     modifier = Modifier
                                         .padding(10.dp)
                                         .size(24.dp)
@@ -287,25 +283,25 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                                 enabled = !isSigningIn,
                                 shape = RoundedCornerShape(99.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                    containerColor = BeinViolet,
+                                    contentColor = Color.White
                                 ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .height(44.dp)
+                                    .height(48.dp)
                                     .testTag("chat_google_sign_in_button")
                             ) {
                                 if (isSigningIn) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(16.dp),
-                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        color = Color.White,
                                         strokeWidth = 2.dp
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Rounded.AccountCircle,
                                         contentDescription = null,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -331,7 +327,7 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                                 ) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(24.dp),
-                                        color = ElectricLime,
+                                        color = BroadcastCyan,
                                         strokeWidth = 2.5.dp
                                     )
                                 }
@@ -384,6 +380,7 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                                             LiveChatBubbleRow(
                                                 message = msg,
                                                 isMine = msg.userId == currentUserId,
+                                                localProfilePhotoPath = localProfilePhotoPath,
                                                 onDelete = {
                                                     if (msg.id.isNotBlank()) {
                                                         onDeleteMessage(msg.id)
@@ -401,25 +398,31 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf("⚽ گل!", "🔥 حساس شد", "👏 عجب شوتی", "🧤 سیو طلایی").forEach { quick ->
-                            Surface(
-                                shape = RoundedCornerShape(99.dp),
-                                color = Color.White.copy(alpha = 0.14f),
+                            Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(99.dp))
                                     .clickable(enabled = !isSending) {
                                         onSendMessage(quick)
-                                    }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = quick,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(99.dp),
+                                    color = Color.White.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = quick,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -466,7 +469,7 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                                         fontSize = 12.sp,
                                         color = Color.White
                                     ),
-                                    cursorBrush = SolidColor(ElectricLime),
+                                    cursorBrush = SolidColor(BroadcastCyan),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(onSend = { submitMessage() }),
                                     modifier = Modifier
@@ -476,18 +479,26 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                             }
                         }
 
-                        Surface(
-                            shape = CircleShape,
-                            color = if (draft.isNotBlank() && !isSending) ElectricLime else Color.White.copy(alpha = 0.18f),
+                        Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
                                 .clickable(enabled = draft.isNotBlank() && !isSending) {
                                     submitMessage()
                                 }
-                                .testTag("chat_send_button")
+                                .testTag("chat_send_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (draft.isNotBlank() && !isSending) BroadcastCyan
+                                        else Color.White.copy(alpha = 0.18f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 if (isSending) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(16.dp),
@@ -498,7 +509,7 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Send,
                                         contentDescription = "ارسال پیام",
-                                        tint = if (draft.isNotBlank()) Color(0xFF091203) else Color.White.copy(alpha = 0.7f),
+                                        tint = if (draft.isNotBlank()) Color(0xFF061520) else Color.White.copy(alpha = 0.7f),
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -515,18 +526,19 @@ fun BoxScope.LiveMatchChatSlideOutOverlay(
 private fun LiveChatBubbleRow(
     message: ChatMessage,
     isMine: Boolean,
+    localProfilePhotoPath: String?,
     onDelete: () -> Unit
 ) {
     val nameAccent = remember(message.userId, isMine) {
         if (isMine) {
-            ElectricLime
+            BroadcastCyan
         } else {
             val palette = listOf(
-                BroadcastCyan,
+                BeinVioletBright,
                 Color(0xFFFBBF24),
                 Color(0xFFF472B6),
                 Color(0xFF34D399),
-                Color(0xFFA78BFA)
+                Color(0xFF38BDF8)
             )
             palette[(message.userId.hashCode() and 0x7FFFFFFF) % palette.size]
         }
@@ -534,10 +546,10 @@ private fun LiveChatBubbleRow(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isMine) ElectricLime.copy(alpha = 0.16f) else MidnightBg.copy(alpha = 0.56f),
+        color = if (isMine) BeinViolet.copy(alpha = 0.24f) else MidnightBg.copy(alpha = 0.60f),
         border = BorderStroke(
             0.7.dp,
-            if (isMine) ElectricLime.copy(alpha = 0.45f) else MidnightBorder.copy(alpha = 0.65f)
+            if (isMine) BroadcastCyan.copy(alpha = 0.45f) else MidnightBorder.copy(alpha = 0.65f)
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -555,8 +567,15 @@ private fun LiveChatBubbleRow(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    UserAvatarBadge(
+                        avatarId = message.photoUrl,
+                        size = 20.dp,
+                        customPhotoPath = if (isMine) localProfilePhotoPath else null,
+                        fallbackInitial = message.senderName.firstOrNull()?.toString() ?: "ت",
+                        showBorder = false
+                    )
                     Text(
                         text = message.senderName.ifBlank { "تماشاگر" },
                         style = MaterialTheme.typography.labelSmall,
@@ -575,15 +594,18 @@ private fun LiveChatBubbleRow(
                     }
                 }
                 if (isMine && message.id.isNotBlank()) {
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(22.dp)
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onDelete),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
                             contentDescription = "حذف پیام",
-                            tint = Color.White.copy(alpha = 0.65f),
-                            modifier = Modifier.size(14.dp)
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
