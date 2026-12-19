@@ -401,8 +401,19 @@ private fun KhateBaziMainContent(
         pendingNotificationAction = null
         if (granted) {
             action?.invoke()
-        } else {
+        } else if (action != null) {
             viewModel.showToast("برای دریافت یادآور بازی، مجوز اعلان را فعال کن.")
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            val prefs = context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("notif_permission_asked", false)) {
+                prefs.edit().putBoolean("notif_permission_asked", true).apply()
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 

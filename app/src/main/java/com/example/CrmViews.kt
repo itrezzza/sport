@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -123,4 +124,19 @@ fun CrmStrip(tab:AppTab,vm:SportsViewModel) {
                 HorizontalDivider()
             }
         }},confirmButton={TextButton(onClick={open=""}) { Text("بستن") }})
+}
+
+@Composable
+fun CrmAdBanner(modifier:Modifier=Modifier) {
+    val f by Crm.feed.collectAsStateWithLifecycle()
+    val ctx=LocalContext.current
+    val ad=f.rows("ads").firstOrNull { it.s("placement")=="broadcast" && it.s("image").isNotBlank() } ?: return
+    AsyncImage(model=ad.s("image"),contentDescription=ad.s("title"),
+        contentScale=androidx.compose.ui.layout.ContentScale.Crop,
+        modifier=modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)
+            .height(72.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clickable(enabled=ad.s("url").isNotBlank()){
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(ad.s("url")))) }
+            })
 }

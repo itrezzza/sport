@@ -218,8 +218,17 @@ class CrmMessagingService : FirebaseMessagingService() {
             NotificationChannel(channel,"اعلان‌های خط بازی",NotificationManager.IMPORTANCE_DEFAULT))
         val pending=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification=NotificationCompat.Builder(this,channel).setSmallIcon(applicationInfo.icon)
-            .setContentTitle(n.title).setContentText(n.body).setContentIntent(pending).setAutoCancel(true).build()
+        val builder=NotificationCompat.Builder(this,channel).setSmallIcon(applicationInfo.icon)
+            .setContentTitle(n.title).setContentText(n.body).setContentIntent(pending).setAutoCancel(true)
+        val imageUrl=n.imageUrl?.toString() ?: message.data["image"]
+        if(!imageUrl.isNullOrBlank()) {
+            runCatching {
+                val bmp=java.net.URL(imageUrl).openStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                if(bmp!=null) builder.setLargeIcon(bmp)
+                    .setStyle(NotificationCompat.BigPictureStyle().bigPicture(bmp).bigLargeIcon(null as android.graphics.Bitmap?))
+            }
+        }
+        val notification=builder.build()
         runCatching { manager.notify(message.messageId?.hashCode() ?: System.currentTimeMillis().toInt(),notification) }
     }
 }

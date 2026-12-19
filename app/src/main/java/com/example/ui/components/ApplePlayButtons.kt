@@ -141,8 +141,9 @@ fun ApplePlayCircleButton(
         )
         else -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF2C2C2E),
-                Color(0xFF1C1C1E)
+                Color.White.copy(alpha = 0.72f),
+                BroadcastCyan.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.45f)
             )
         )
     }
@@ -170,14 +171,16 @@ fun ApplePlayCircleButton(
         )
         else -> Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.36f),
-                Color.Black.copy(alpha = 0.20f)
+                Color.White.copy(alpha = 0.95f),
+                BroadcastCyan.copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.70f)
             )
         )
     }
 
     val iconTint = when {
         isActive -> Color(0xFF111114)
+        style == ApplePlayStyle.APPLE_SURFACE && !isDark -> Color(0xFF0B3B4D)
         else -> Color.White
     }
 
@@ -284,8 +287,9 @@ fun ApplePlayPillButton(
         )
         else -> Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF2C2C2E),
-                Color(0xFF1C1C1E)
+                Color.White.copy(alpha = 0.75f),
+                BroadcastCyan.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.50f)
             )
         )
     }
@@ -305,8 +309,8 @@ fun ApplePlayPillButton(
         )
         else -> Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.30f),
-                Color.Black.copy(alpha = 0.25f)
+                Color.White.copy(alpha = 0.95f),
+                BroadcastCyan.copy(alpha = 0.55f)
             )
         )
     }
@@ -314,7 +318,7 @@ fun ApplePlayPillButton(
     val contentColor = when {
         isActive && useLightPill -> Color.White
         useLightPill -> Color(0xFF111114)
-        else -> Color.White
+        else -> Color(0xFF0B3B4D)
     }
 
     Row(

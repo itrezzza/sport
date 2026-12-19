@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.CrmAdBanner
 import com.example.data.model.BroadcastFilter
 import com.example.data.model.BroadcastMatchTelemetry
 import com.example.data.model.BroadcastSource
@@ -304,6 +305,7 @@ fun BroadcastScreen(
                                             onOpenMatchDetail = onOpenMatchDetail,
                                             enablePremierLeagueBroadcastHud = true
                                         )
+                                        CrmAdBanner()
                                     } else {
                                         FeaturedMatchSlider(
                                             games = broadcastState.mergedGames,
@@ -387,6 +389,7 @@ fun BroadcastScreen(
                                     onOpenMatchDetail = onOpenMatchDetail,
                                     enablePremierLeagueBroadcastHud = true
                                 )
+                                CrmAdBanner()
                             } else {
                                 FeaturedMatchSlider(
                                     games = broadcastState.mergedGames,
