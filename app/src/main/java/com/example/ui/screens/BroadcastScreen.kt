@@ -307,12 +307,12 @@ fun BroadcastScreen(
                                         )
                                         CrmAdBanner()
                                     } else {
-                                        CrmAdBanner()
                                         FeaturedMatchSlider(
                                             games = broadcastState.mergedGames,
                                             isLoading = broadcastState.isLoadingPrograms,
                                             onGameClick = onMergedGameClick
                                         )
+                                        CrmAdBanner()
                                     }
                                 }
                             }
@@ -392,12 +392,12 @@ fun BroadcastScreen(
                                 )
                                 CrmAdBanner()
                             } else {
-                                CrmAdBanner()
                                 FeaturedMatchSlider(
                                     games = broadcastState.mergedGames,
                                     isLoading = broadcastState.isLoadingPrograms,
                                     onGameClick = onMergedGameClick
                                 )
+                                CrmAdBanner()
                             }
                         }
                     }
