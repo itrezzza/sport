@@ -316,7 +316,7 @@ fun ApplePlayPillButton(
     }
 
     val contentColor = when {
-        isActive && useLightPill -> Color.White
+        isActive -> Color.White
         useLightPill -> Color(0xFF111114)
         else -> Color(0xFF0B3B4D)
     }

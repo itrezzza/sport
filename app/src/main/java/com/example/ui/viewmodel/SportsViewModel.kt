@@ -2041,8 +2041,8 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             activeTab = DetailTab.TIMELINE,
             isLoadingEvents = sport == 1,
             isLoadingDetails = sport == 1,
-            eventsMessage = if (sport != 1) "رویدادهای این رشته در API فعلی موجود نیست؛ صفحهٔ کامل مسابقه را باز کن." else null,
-            detailsMessage = if (sport != 1) "آمار و ترکیب این رشته در API فعلی موجود نیست." else null
+            eventsMessage = if (sport != 1) "رویدادهای لحظه‌ای این مسابقه در دسترس نیست." else null,
+            detailsMessage = if (sport != 1) "آمار و ترکیب این مسابقه در دسترس نیست." else null
         )
 
         startOrRestartScorePolling()

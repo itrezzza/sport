@@ -712,34 +712,6 @@ fun BroadcastPlayerStage(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                    border = BorderStroke(
-                                        0.6.dp,
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                    ),
-                                    modifier = Modifier.testTag("player_keep_screen_on_badge")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.BrightnessHigh,
-                                            contentDescription = "صفحه در حین پخش روشن می‌ماند",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = "صفحه روشن",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
                             }
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
