@@ -85,7 +85,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.example.CrmAdBanner
 import com.example.data.model.BroadcastFilter
 import com.example.data.model.BroadcastMatchTelemetry
 import com.example.data.model.BroadcastSource
@@ -284,7 +283,6 @@ fun BroadcastScreen(
                                     label = "wideBroadcastHeroSwap"
                                 ) { playing ->
                                     if (playing) {
-                                      Column {
                                         BroadcastPlayerStage(
                                             activeProgramId = broadcastState.activeProgramId,
                                             programTitle = broadcastState.activeProgramTitle,
@@ -306,17 +304,12 @@ fun BroadcastScreen(
                                             onOpenMatchDetail = onOpenMatchDetail,
                                             enablePremierLeagueBroadcastHud = true
                                         )
-                                        CrmAdBanner()
-                                      }
                                     } else {
-                                      Column {
                                         FeaturedMatchSlider(
                                             games = broadcastState.mergedGames,
                                             isLoading = broadcastState.isLoadingPrograms,
                                             onGameClick = onMergedGameClick
                                         )
-                                        CrmAdBanner()
-                                      }
                                     }
                                 }
                             }
@@ -372,7 +365,6 @@ fun BroadcastScreen(
                             label = "compactBroadcastHeroSwap"
                         ) { playing ->
                             if (playing) {
-                              Column {
                                 BroadcastPlayerStage(
                                     activeProgramId = broadcastState.activeProgramId,
                                     programTitle = broadcastState.activeProgramTitle,
@@ -395,17 +387,12 @@ fun BroadcastScreen(
                                     onOpenMatchDetail = onOpenMatchDetail,
                                     enablePremierLeagueBroadcastHud = true
                                 )
-                                CrmAdBanner()
-                              }
                             } else {
-                              Column {
                                 FeaturedMatchSlider(
                                     games = broadcastState.mergedGames,
                                     isLoading = broadcastState.isLoadingPrograms,
                                     onGameClick = onMergedGameClick
                                 )
-                                CrmAdBanner()
-                              }
                             }
                         }
                     }
@@ -828,7 +815,7 @@ private fun BroadcastGameCard(
             .ifBlank { SportsRepository.toPersianDigits(game.time) }
     }
 
-    if (game.isLive) {
+    if (false) {
         LiveBroadcastMonitorCard(
             game = game,
             matchedScore = matchedScore,
@@ -862,280 +849,48 @@ private fun ScheduledBroadcastTicketCard(
     isActive: Boolean,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val cardShape = RoundedCornerShape(16.dp)
-
-    val slantedThumbShape = remember(isRtl) {
-        GenericShape { size, _ ->
-            val cut = size.width * 0.14f
-            if (isRtl) {
-                // Start edge is right, inner beveled edge is left
-                moveTo(cut, 0f)
-                lineTo(size.width, 0f)
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            } else {
-                // Start edge is left, inner beveled edge is right
-                moveTo(0f, 0f)
-                lineTo(size.width, 0f)
-                lineTo(size.width - cut, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-        }
-    }
-
-    val posterRequest = remember(game.posterUrl) {
-        if (game.posterUrl.isBlank()) null
-        else ImageRequest.Builder(context)
-            .data(game.posterUrl)
-            .size(280, 220)
-            .allowRgb565(true)
-            .addHeader("User-Agent", SportsRepository.BROWSER_USER_AGENT)
-            .addHeader("Referer", SportsRepository.refererForImageUrl(game.posterUrl))
-            .addHeader("Accept", SportsRepository.IMAGE_ACCEPT_HEADER)
-            .crossfade(false)
-            .memoryCacheKey("${game.posterUrl}_ticket")
-            .diskCacheKey(game.posterUrl)
-            .build()
-    }
-
-    val cardBaseColor = if (isDark) Color(0xFF151223) else Color(0xFFFFFFFF)
-    val accentTint = kitPair?.first?.primary ?: BeinViolet
-
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(94.dp)
-            .bouncyClickable(pressedScale = 0.985f, onClick = onClick)
+        modifier = Modifier.fillMaxWidth().bouncyClickable(pressedScale = 0.99f, onClick = onClick)
             .testTag("merged_game_${game.key}"),
-        shape = cardShape,
-        color = cardBaseColor,
-        border = BorderStroke(
-            width = if (isActive) 1.5.dp else 0.9.dp,
-            color = if (isActive) BroadcastCyan
-            else if (isDark) Color.White.copy(alpha = 0.10f)
-            else accentTint.copy(alpha = 0.20f)
-        ),
+        shape = RoundedCornerShape(20.dp),
+        color = if (isDark) Color(0xFF1B1B22) else Color.White,
+        border = BorderStroke(1.dp, if (isActive) BeinViolet else if (isDark) Color.White.copy(alpha=0.08f) else Color(0xFFECECF1)),
         shadowElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val sheenBrush = Brush.horizontalGradient(
-                        colors = listOf(
-                            accentTint.copy(alpha = if (isDark) 0.14f else 0.07f),
-                            Color.Transparent
-                        )
-                    )
-                    onDrawBehind {
-                        drawRect(brush = sheenBrush)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LeagueCompetitionBadge(leagueTitle = game.leagueTitle, leagueLogoUrl = game.leagueLogoUrl, sportId = game.sportId, size = 22.dp, borderWidth = 0.dp, modifier = Modifier.testTag("game_logo_container_${game.key}"))
+                Text(game.leagueTitle.ifBlank { "پخش زنده" }, style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (game.isTomorrow) Text("فردا", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = BeinViolet, modifier = Modifier.testTag("game_day_${game.key}"))
+                Icon(Icons.Rounded.LiveTv, contentDescription = "پخش تلویزیونی", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f), modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            if (resolvedTeams != null) {
+                val (hostName, guestName) = resolvedTeams
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                        Text(hostName, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                        Spacer(Modifier.width(8.dp))
+                        TeamLogo(logoUrl = game.hostLogoUrl, teamName = hostName, size = 30.dp, highlightBorder = false)
                     }
-                },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 1. Angled TV Broadcast Visual Thumbnail (Poster or Dual-Club Split Crest Stage)
-            Box(
-                modifier = Modifier
-                    .width(98.dp)
-                    .fillMaxHeight()
-                    .clip(slantedThumbShape)
-            ) {
-                var posterLoaded by remember(game.posterUrl) { mutableStateOf(false) }
-
-                if (!posterLoaded || posterRequest == null) {
-                    DiagonalClubSplitVisual(
-                        hostKit = kitPair?.first,
-                        guestKit = kitPair?.second,
-                        hostLogoUrl = game.hostLogoUrl,
-                        guestLogoUrl = game.guestLogoUrl,
-                        hostName = resolvedTeams?.first.orEmpty(),
-                        guestName = resolvedTeams?.second.orEmpty(),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                if (posterRequest != null) {
-                    AsyncImage(
-                        model = posterRequest,
-                        contentDescription = game.title,
-                        contentScale = ContentScale.Crop,
-                        onSuccess = { posterLoaded = true },
-                        onError = { posterLoaded = false },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                // Bottom frosted dark scrim for crisp time pill on the artwork
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color(0xDE090A12))
-                            )
-                        )
-                )
-
-                // Tomorrow tag at top-start of thumbnail
-                if (game.isTomorrow) {
-                    Text(
-                        text = "فردا",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        fontWeight = FontWeight.Black,
-                        color = PlPlumDeep,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(PlCyanAccent)
-                            .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                            .testTag("game_day_${game.key}")
-                    )
-                }
-
-                // Kickoff time anchored cleanly at bottom of thumbnail
-                if (displayTime.isNotBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 7.dp, vertical = 5.dp)
-                            .testTag("game_time_${game.key}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Schedule,
-                            contentDescription = "ساعت بازی",
-                            tint = PlCyanAccent,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Text(
-                            text = displayTime,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                            maxLines = 1
-                        )
+                    Text(if (game.isLive) "زنده" else displayTime, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (game.isLive) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp).testTag("game_time_${game.key}"))
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        TeamLogo(logoUrl = game.guestLogoUrl, teamName = guestName, size = 30.dp, highlightBorder = false)
+                        Spacer(Modifier.width(8.dp))
+                        Text(guestName, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(game.title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(displayTime, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("game_time_${game.key}"))
                 }
             }
-
-            // 2. Crisp Broadcast Matchup / Show Details
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Top competition row with real LeagueCompetitionBadge
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    LeagueCompetitionBadge(
-                        leagueTitle = game.leagueTitle,
-                        leagueLogoUrl = game.leagueLogoUrl,
-                        sportId = game.sportId,
-                        size = 19.dp,
-                        borderWidth = 1.dp,
-                        modifier = Modifier.testTag("game_logo_container_${game.key}")
-                    )
-                    Text(
-                        text = game.leagueTitle.ifBlank { "پخش زنده ورزشی" },
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = if (isDark) BroadcastCyan.copy(alpha = 0.88f) else PlPlum.copy(alpha = 0.80f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Center Matchup or Program Title
-                if (resolvedTeams != null) {
-                    val (hostName, guestName) = resolvedTeams
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TeamLogo(
-                                logoUrl = game.hostLogoUrl,
-                                teamName = hostName,
-                                size = 20.dp,
-                                highlightBorder = false
-                            )
-                            Text(
-                                text = hostName,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TeamLogo(
-                                logoUrl = game.guestLogoUrl,
-                                teamName = guestName,
-                                size = 20.dp,
-                                highlightBorder = false
-                            )
-                            Text(
-                                text = guestName,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                } else {
-                    Text(
-                        text = game.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
-                        ),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                }
-            }
-
-            // 3. Apple Liquid Glass Circular Play Button
-            ApplePlayCircleButton(
-                size = 38.dp,
-                isActive = isActive,
-                style = ApplePlayStyle.APPLE_SURFACE,
-                contentDescription = if (isActive) "در حال پخش" else "تماشا",
-                modifier = Modifier.padding(end = 11.dp)
-            )
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
-
 
 /**
  * Vibrant diagonal 2-club split artwork for scheduled broadcast thumbnails when a poster image isn't provided.
