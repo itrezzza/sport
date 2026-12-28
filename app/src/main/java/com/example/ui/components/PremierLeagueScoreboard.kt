@@ -70,6 +70,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.MatchSummary
 import com.example.data.network.SportsRepository
+import com.example.ui.theme.BeinViolet
 import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.LocalIsDarkTheme
 import kotlin.math.abs
@@ -582,6 +583,15 @@ fun PremierLeagueBroadcastMatchRow(
                     Spacer(Modifier.width(8.dp))
                     Text(match.guest.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (hostWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hostWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (isWatched) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
+                    contentDescription = if (isWatched) "خاموش کردن یادآوری" else "یادآوری بازی",
+                    tint = if (isWatched) BeinViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(22.dp).clickable(onClick = onToggleWatch).testTag("watch_toggle_${match.id}")
+                )
             }
             if (match.isLive || isFinished) {
                 Spacer(Modifier.height(6.dp))
