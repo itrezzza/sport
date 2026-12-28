@@ -570,40 +570,31 @@ fun PremierLeagueBroadcastMatchRow(
         border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFECECF1)),
         shadowElevation = 0.dp
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                     Text(match.host.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (guestWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (guestWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     Spacer(Modifier.width(8.dp))
                     TeamLogo(logoUrl = match.host.logoUrl, teamName = match.host.name, size = 30.dp, highlightBorder = false)
                 }
-                Text(centerText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (match.isLive) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text(centerText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (match.isLive) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant)
+                    when {
+                        match.isLive -> Text(match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
+                        isFinished -> Text("پایان", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     TeamLogo(logoUrl = match.guest.logoUrl, teamName = match.guest.name, size = 30.dp, highlightBorder = false)
                     Spacer(Modifier.width(8.dp))
                     Text(match.guest.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (hostWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hostWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = if (isWatched) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
                     contentDescription = if (isWatched) "خاموش کردن یادآوری" else "یادآوری بازی",
-                    tint = if (isWatched) BeinViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(22.dp).clickable(onClick = onToggleWatch).testTag("watch_toggle_${match.id}")
+                    tint = if (isWatched) BeinViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(start = 6.dp).size(21.dp).clickable(onClick = onToggleWatch).testTag("watch_toggle_${match.id}")
                 )
-            }
-            if (match.isLive || isFinished) {
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    if (match.isLive) {
-                        LivePulseIndicator(color = LiveCrimson, size = 5.dp)
-                        Spacer(Modifier.width(5.dp))
-                        Text(match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
-                    } else {
-                        Text("پایان", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
             }
         }
     }
