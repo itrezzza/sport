@@ -583,18 +583,18 @@ fun PremierLeagueBroadcastMatchRow(
                         match.isLive -> Text(match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
                         isFinished -> Text("پایان", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Icon(
+                        imageVector = if (isWatched) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
+                        contentDescription = if (isWatched) "خاموش کردن یادآوری" else "یادآوری بازی",
+                        tint = if (isWatched) BeinViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(top = 2.dp).size(19.dp).clickable(onClick = onToggleWatch).testTag("watch_toggle_${match.id}")
+                    )
                 }
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     TeamLogo(logoUrl = match.guest.logoUrl, teamName = match.guest.name, size = 30.dp, highlightBorder = false)
                     Spacer(Modifier.width(8.dp))
                     Text(match.guest.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (hostWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hostWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(
-                    imageVector = if (isWatched) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
-                    contentDescription = if (isWatched) "خاموش کردن یادآوری" else "یادآوری بازی",
-                    tint = if (isWatched) BeinViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(start = 6.dp).size(21.dp).clickable(onClick = onToggleWatch).testTag("watch_toggle_${match.id}")
-                )
             }
         }
     }
