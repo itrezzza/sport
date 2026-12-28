@@ -580,7 +580,7 @@ fun PremierLeagueBroadcastMatchRow(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp)) {
                     Text(centerText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (match.isLive) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant)
                     when {
-                        match.isLive -> Text(match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
+                        match.isLive -> Text(if (match.statusTitle.contains("نیمه")) "پایان نیمه" else match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
                         isFinished -> Text("پایان", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!isFinished) Icon(
