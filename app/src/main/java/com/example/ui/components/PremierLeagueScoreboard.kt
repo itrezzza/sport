@@ -583,7 +583,7 @@ fun PremierLeagueBroadcastMatchRow(
                         match.isLive -> Text(match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
                         isFinished -> Text("پایان", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(
+                    if (!isFinished) Icon(
                         imageVector = if (isWatched) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
                         contentDescription = if (isWatched) "خاموش کردن یادآوری" else "یادآوری بازی",
                         tint = if (isWatched) BeinViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
