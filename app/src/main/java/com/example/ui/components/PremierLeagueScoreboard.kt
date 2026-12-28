@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,7 @@ import com.example.R
 import com.example.data.model.MatchSummary
 import com.example.data.network.SportsRepository
 import com.example.ui.theme.LiveCrimson
+import com.example.ui.theme.LocalIsDarkTheme
 import kotlin.math.abs
 
 /**
@@ -553,288 +555,49 @@ fun PremierLeagueBroadcastMatchRow(
     val hasScores = match.isLive || isFinished
     val hostWins = isFinished && hostGoals!! > guestGoals!!
     val guestWins = isFinished && guestGoals!! > hostGoals!!
-
-    val (hostKit, guestKit) = remember(match.host.name, match.guest.name) {
-        resolveMatchKitPair(match.host.name, match.guest.name)
+    val centerText = when {
+        hasScores -> SportsRepository.toPersianDigits(hostGoals!!) + " - " + SportsRepository.toPersianDigits(guestGoals!!)
+        else -> match.time.ifBlank { "– : –" }
     }
-    val hostScoreDisplay = remember(hostGoals) {
-        hostGoals?.let { SportsRepository.toPersianDigits(it) } ?: "۰"
-    }
-    val guestScoreDisplay = remember(guestGoals) {
-        guestGoals?.let { SportsRepository.toPersianDigits(it) } ?: "۰"
-    }
-
-    val centerBlockWidth = 104.dp
-    val barShape = RoundedCornerShape(2.dp)
-    val clockShape = RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .testTag("score_card_${match.id}"),
-        contentAlignment = Alignment.TopCenter
+    val isDark = LocalIsDarkTheme.current
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)
+            .clickable(onClick = onClick).testTag("score_card_${match.id}"),
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDark) Color(0xFF1B1B22) else Color.White,
+        border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFECECF1)),
+        shadowElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // 1. Main 42dp Scoreboard Bar: [Kit Stripe] [Deep Purple Wing] [Neon Mint Score Box] [Deep Purple Wing] [Kit Stripe]
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .clip(barShape)
-                    .drawBehind {
-                        drawClassicPremierLeagueScoreboardBar(
-                            hostKit = hostKit,
-                            guestKit = guestKit,
-                            isRtl = layoutDirection == LayoutDirection.Rtl,
-                            centerCoreWidth = centerBlockWidth,
-                            kitBarWidth = 5.5.dp
-                        )
-                    }
-                    .clickable(onClick = onClick)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Host Deep Purple Wing (Start / Right in RTL)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(start = 10.dp, end = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = match.host.name,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 12.5.sp,
-                                letterSpacing = (-0.1).sp
-                            ),
-                            fontWeight = if (guestWins) FontWeight.SemiBold else FontWeight.Black,
-                            color = if (guestWins) Color.White.copy(alpha = 0.65f) else Color.White,
-                            textAlign = TextAlign.End,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        TeamLogo(
-                            logoUrl = match.host.logoUrl,
-                            teamName = match.host.name,
-                            size = 20.dp,
-                            highlightBorder = false
-                        )
-                    }
-
-                    // Center Neon Mint Green Score Block (#1FF08B) with Bold Deep Purple (#38003C) Score
-                    Box(
-                        modifier = Modifier
-                            .width(centerBlockWidth)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (hasScores) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                ClassicPlScoreDigit(
-                                    scoreText = hostScoreDisplay,
-                                    isLive = match.isLive,
-                                    isDimmed = guestWins,
-                                    fontSize = 21.sp,
-                                    animateTransitions = false
-                                )
-                                Text(
-                                    text = "-",
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontSize = 19.sp,
-                                        lineHeight = 19.sp
-                                    ),
-                                    fontWeight = FontWeight.Black,
-                                    color = PlClassicWingPurple
-                                )
-                                ClassicPlScoreDigit(
-                                    scoreText = guestScoreDisplay,
-                                    isLive = match.isLive,
-                                    isDimmed = hostWins,
-                                    fontSize = 21.sp,
-                                    animateTransitions = false
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = "VS",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontSize = 15.sp,
-                                    letterSpacing = 1.2.sp
-                                ),
-                                fontWeight = FontWeight.Black,
-                                color = PlClassicWingPurple
-                            )
-                        }
-                    }
-
-                    // Guest Deep Purple Wing (End / Left in RTL)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .padding(start = 6.dp, end = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TeamLogo(
-                            logoUrl = match.guest.logoUrl,
-                            teamName = match.guest.name,
-                            size = 20.dp,
-                            highlightBorder = false
-                        )
-                        Text(
-                            text = match.guest.name,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 12.5.sp,
-                                letterSpacing = (-0.1).sp
-                            ),
-                            fontWeight = if (hostWins) FontWeight.SemiBold else FontWeight.Black,
-                            color = if (hostWins) Color.White.copy(alpha = 0.65f) else Color.White,
-                            textAlign = TextAlign.Start,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                    Text(match.host.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (guestWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (guestWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                    Spacer(Modifier.width(8.dp))
+                    TeamLogo(logoUrl = match.host.logoUrl, teamName = match.host.name, size = 30.dp, highlightBorder = false)
+                }
+                Text(centerText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (match.isLive) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    TeamLogo(logoUrl = match.guest.logoUrl, teamName = match.guest.name, size = 30.dp, highlightBorder = false)
+                    Spacer(Modifier.width(8.dp))
+                    Text(match.guest.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (hostWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hostWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-
-            // 2. Flush Pure White (#FFFFFF) Lower Clock Block — exact same width as the green score block!
-            Row(
-                modifier = Modifier
-                    .width(centerBlockWidth)
-                    .height(26.dp)
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = clockShape,
-                        ambientColor = Color.Black.copy(alpha = 0.20f),
-                        spotColor = Color.Black.copy(alpha = 0.25f)
-                    )
-                    .clip(clockShape)
-                    .background(PlClassicClockWhite)
-                    .border(0.6.dp, PlClassicWingPurple.copy(alpha = 0.16f), clockShape),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(onClick = onClick)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        match.isLive -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                LivePulseIndicator(color = PlClassicMagenta, size = 5.dp)
-                                Text(
-                                    text = match.liveTime.ifBlank { "زنده" },
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = 12.5.sp,
-                                        lineHeight = 14.sp,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    fontWeight = FontWeight.Black,
-                                    color = PlClassicWingPurple,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        isFinished -> {
-                            Text(
-                                text = "پایان",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 14.sp
-                                ),
-                                fontWeight = FontWeight.Black,
-                                color = PlClassicWingPurple.copy(alpha = 0.85f),
-                                maxLines = 1
-                            )
-                        }
-                        else -> {
-                            Text(
-                                text = match.time.ifBlank { "– : –" },
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 14.sp,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                fontWeight = FontWeight.Black,
-                                color = PlClassicWingPurple,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                // Crisp integrated notification bell inside the flush white clock box
-                if (match.id.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(14.dp)
-                            .background(PlClassicWingPurple.copy(alpha = 0.16f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(30.dp)
-                            .background(
-                                if (isWatched) PlClassicMagenta.copy(alpha = 0.10f) else Color.Transparent
-                            )
-                            .clickable(
-                                role = Role.Switch,
-                                onClick = onToggleWatch
-                            )
-                            .testTag("watch_match_${match.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isWatched) Icons.Rounded.NotificationsActive
-                            else Icons.Outlined.NotificationsNone,
-                            contentDescription = stringResource(R.string.cd_match_notifications),
-                            tint = if (isWatched) PlClassicMagenta else PlClassicWingPurple.copy(alpha = 0.82f),
-                            modifier = Modifier.size(15.dp)
-                        )
+            if (match.isLive || isFinished) {
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    if (match.isLive) {
+                        LivePulseIndicator(color = LiveCrimson, size = 5.dp)
+                        Spacer(Modifier.width(5.dp))
+                        Text(match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
+                    } else {
+                        Text("پایان", style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
-
-        // 3. Competition / League Emblem crowning the top center of the green score box
-        LeagueCompetitionBadge(
-            leagueTitle = leagueTitle,
-            leagueLogoUrl = leagueLogoUrl,
-            sportId = sportId,
-            size = 22.dp,
-            borderWidth = 1.3.dp,
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
     }
 }
 
-/**
- * Bold Deep PL Purple (#38003C) tabular score numeral rendered on the Neon Mint Green (#1FF08B) center score block.
- */
 @Composable
 private fun ClassicPlScoreDigit(
     scoreText: String,
