@@ -558,7 +558,7 @@ fun PremierLeagueBroadcastMatchRow(
     val hostWins = isFinished && hostGoals!! > guestGoals!!
     val guestWins = isFinished && guestGoals!! > hostGoals!!
     val centerText = when {
-        hasScores -> SportsRepository.toPersianDigits(hostGoals!!) + " - " + SportsRepository.toPersianDigits(guestGoals!!)
+        hostGoals != null && guestGoals != null -> SportsRepository.toPersianDigits(hostGoals) + " - " + SportsRepository.toPersianDigits(guestGoals)
         else -> match.time.ifBlank { "– : –" }
     }
     val isDark = LocalIsDarkTheme.current
