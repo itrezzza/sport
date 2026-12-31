@@ -573,15 +573,15 @@ fun PremierLeagueBroadcastMatchRow(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                    Text(match.host.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (guestWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (guestWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                    Text(match.host.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp), fontWeight = if (guestWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (guestWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     Spacer(Modifier.width(8.dp))
                     TeamLogo(logoUrl = match.host.logoUrl, teamName = match.host.name, size = 30.dp, highlightBorder = false)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 12.dp)) {
-                    Text(centerText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (match.isLive) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(centerText, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = if (match.isLive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     when {
-                        match.isLive -> Text(if (match.statusTitle.contains("نیمه")) "پایان نیمه" else match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = LiveCrimson)
-                        isFinished -> Text("پایان", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        match.isLive -> Text(if (match.statusTitle.contains("نیمه")) "پایان نیمه" else match.liveTime.ifBlank { "زنده" }, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        isFinished -> Text("پایان", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!isFinished) Icon(
                         imageVector = if (isWatched) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
@@ -593,7 +593,7 @@ fun PremierLeagueBroadcastMatchRow(
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     TeamLogo(logoUrl = match.guest.logoUrl, teamName = match.guest.name, size = 30.dp, highlightBorder = false)
                     Spacer(Modifier.width(8.dp))
-                    Text(match.guest.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), fontWeight = if (hostWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hostWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(match.guest.name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp), fontWeight = if (hostWins) FontWeight.Normal else FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (hostWins) 0.55f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
