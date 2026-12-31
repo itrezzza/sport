@@ -115,7 +115,7 @@ fun FeaturedMatchSlider(
                 title = "",
                 subtitle = "",
                 isLive = false,
-                imageUrl = "https://crm.livedub.ir/uploads/christmas-banner.jpg"
+                imageUrl = "https://crm.livedub.ir/uploads/christmas-banner.jpg?v=2"
             )
         ) + rankedGames.take(6).map { game ->
             val displayClock = SportsRepository.resolveBestDisplayClockTime(game.time)
