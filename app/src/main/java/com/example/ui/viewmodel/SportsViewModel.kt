@@ -13,6 +13,12 @@ import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.FileOutputStream
 import com.example.R
+import com.example.Crm
+import com.example.fixture
+import com.example.key
+import com.example.rows
+import com.example.s
+import org.json.JSONObject
 import com.example.data.model.AppTab
 import com.example.data.model.BroadcastFilter
 import com.example.data.model.BroadcastMatchTelemetry
@@ -86,6 +92,7 @@ enum class DetailTab(val labelFa: String) {
 data class BroadcastUiState(
     val filter: BroadcastFilter = BroadcastFilter.ALL,
     val mergedGames: List<MergedBroadcastGame> = emptyList(),
+    val rawPrograms: List<BroadcastProgram> = emptyList(),
     val isLoadingPrograms: Boolean = false,
     val programsStatus: String = "در حال دریافت بازی‌ها…",
     val activeProgramId: String? = null,
@@ -1331,6 +1338,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             _broadcast.update {
                 it.copy(
                     mergedGames = merged,
+                    rawPrograms = antenList + aparatList,
                     isLoadingPrograms = false,
                     programsStatus = statusMsg
                 )
@@ -1545,6 +1553,33 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    fun enforceCrm(f: JSONObject) {
+        val disabled = Crm.today(f).filterNot { it.optBoolean("enabled",true) }
+        val state = _broadcast.value
+        val blocked = state.mergedGames.filter { game -> disabled.any { Crm.same(it,game) } }
+            .flatMap { it.sources.values }.map { it.id }.toSet()
+        val current = state.activeProgramId
+        val blockedRaw = state.rawPrograms.filter { p ->
+            !p.isTomorrow && disabled.any { SportsRepository.areProgramsSameMatch(it.fixture,p.title) }
+        }.map { it.id }.toSet()
+        if (current != null && (current in blocked || current in blockedRaw || (current.startsWith("crm-") &&
+            listOf("servers","channels","videos","highlights").none { kind ->
+                f.rows(kind).any { it.key==current && it.s("url")==state.streamUrl }
+            }))) clearMedia()
+        state.multiViewSlots.filter { it.programId in blocked || it.programId in blockedRaw }.forEach { removeMultiViewSlot(it.slotKey) }
+        state.watchChooserGame?.let { game -> if(disabled.any { Crm.same(it,game) }) dismissWatchChooser() }
+    }
+
+    fun playCrm(item: JSONObject, title: String) {
+        val link=item.s("url")
+        if (!link.startsWith("https://") && !link.startsWith("http://")) return
+        clearMedia()
+        _broadcast.update { it.copy(activeProgramId=item.key,activeProgramTitle=title,
+            activeSourceLabel=item.s("title")+" "+item.s("quality"),streamUrl=link,
+            playerStatus="آماده پخش",watchChooserGame=null) }
+        if(item.has("matchId")) resolveAndLoadBroadcastTelemetry(title,scores.value.leagues)
     }
 
     fun onMergedGameClicked(game: MergedBroadcastGame) {
