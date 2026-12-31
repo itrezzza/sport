@@ -1555,7 +1555,18 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun panelHighlights(f: JSONObject): List<MatchHighlightItem> =
+        f.rows("highlights").filter { it.s("url").isNotBlank() }.map {
+            MatchHighlightItem(it.key, it.s("title"), it.s("image"), it.s("duration"), videoPageUrl = it.s("url"))
+        }
+
     fun enforceCrm(f: JSONObject) {
+        // Panel (beIN) highlights first, then Varzesh3 items; refresh on every feed update.
+        val panel = panelHighlights(f)
+        _broadcast.update { state ->
+            val rest = state.highlights.filterNot { item -> item.id.startsWith("crm-") || panel.any { it.id == item.id } }
+            state.copy(highlights = panel + rest)
+        }
         val disabled = Crm.today(f).filterNot { it.optBoolean("enabled",true) }
         val state = _broadcast.value
         val blocked = state.mergedGames.filter { game -> disabled.any { Crm.same(it,game) } }
@@ -1614,8 +1625,14 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 repository.fetchMatchHighlights()
             }.onSuccess { items ->
                 _broadcast.update { state ->
+                    val panel = panelHighlights(Crm.feed.value)
+                    val merged = if (items.isNotEmpty()) {
+                        panel + items.filterNot { item -> panel.any { it.id == item.id } }
+                    } else {
+                        panel + state.highlights.filterNot { it.id.startsWith("crm-") }
+                    }
                     state.copy(
-                        highlights = if (items.isNotEmpty()) items else state.highlights,
+                        highlights = merged,
                         isLoadingHighlights = false
                     )
                 }
@@ -1627,6 +1644,21 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playMatchHighlight(item: MatchHighlightItem) {
         clearMedia()
+        // Panel highlights carry a direct HLS URL; play it without a Varzesh3 fetch.
+        if (item.id.startsWith("crm-") && item.videoPageUrl.isNotBlank()) {
+            _broadcast.update {
+                it.copy(
+                    activeProgramId = "highlight_${item.id}",
+                    activeProgramTitle = item.title,
+                    activeSourceLabel = "خلاصه بازی",
+                    streamUrl = item.videoPageUrl,
+                    qualities = emptyList(),
+                    activeQualityIndex = 0,
+                    playerStatus = "خلاصه بازی آمادهٔ پخش است."
+                )
+            }
+            return
+        }
         _broadcast.update {
             it.copy(
                 activeProgramId = "highlight_${item.id}",
