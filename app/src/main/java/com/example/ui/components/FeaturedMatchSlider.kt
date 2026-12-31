@@ -109,7 +109,15 @@ fun FeaturedMatchSlider(
             if (game.hostLogoUrl.isNotBlank() || game.guestLogoUrl.isNotBlank()) score += 2
             score
         }
-        rankedGames.take(6).map { game ->
+        listOf(
+            FeaturedSlideItem(
+                id = "christmas-banner",
+                title = "",
+                subtitle = "",
+                isLive = false,
+                imageUrl = "https://crm.livedub.ir/uploads/christmas-banner.jpg"
+            )
+        ) + rankedGames.take(6).map { game ->
             val displayClock = SportsRepository.resolveBestDisplayClockTime(game.time)
                 .ifBlank { SportsRepository.toPersianDigits(game.time) }
             val slideSubtitle = when {
