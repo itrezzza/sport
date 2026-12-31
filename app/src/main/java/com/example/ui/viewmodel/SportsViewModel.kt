@@ -1,14 +1,5 @@
 package com.example.ui.viewmodel
 
-import com.example.Crm
-import com.example.rows
-import com.example.key
-import com.example.s
-import com.example.fixture
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
-import org.json.JSONObject
-
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
@@ -47,15 +38,20 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.NotificationSettings
 import com.example.data.model.PlayerMatchContribution
 import com.example.data.model.PlayerProfileData
+import com.example.data.model.ProxyConnectionTestState
+import com.example.data.model.ProxyProtocol
 import com.example.data.model.ScoreFilter
 import com.example.data.model.SportCategory
 import com.example.data.model.StoryUiState
 import com.example.data.model.StreamQuality
+import com.example.data.model.SubscriptionPlan
+import com.example.data.model.SubscriptionProxyConfig
 import com.example.data.model.TeamInfo
 import com.example.data.model.TeamProfileData
 import com.example.data.model.TeamSearchResult
 import com.example.data.model.WatchedMatch
 import com.example.data.model.WorldTeamDirectory
+import com.example.data.network.BroadcastProxyNetwork
 import com.example.data.network.HttpStatusException
 import com.example.data.network.SportsRepository
 import com.example.data.network.StoryRepository
@@ -90,7 +86,6 @@ enum class DetailTab(val labelFa: String) {
 data class BroadcastUiState(
     val filter: BroadcastFilter = BroadcastFilter.ALL,
     val mergedGames: List<MergedBroadcastGame> = emptyList(),
-    val rawPrograms: List<BroadcastProgram> = emptyList(),
     val isLoadingPrograms: Boolean = false,
     val programsStatus: String = "در حال دریافت بازی‌ها…",
     val activeProgramId: String? = null,
@@ -202,17 +197,13 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     val settings: StateFlow<ConnectionSettings> = _settings.asStateFlow()
 
     private val _broadcast = MutableStateFlow(BroadcastUiState())
-    val broadcast: StateFlow<BroadcastUiState> = kotlinx.coroutines.flow.combine(_broadcast, Crm.feed) { state, f ->
-        Crm.broadcast(state, f)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, _broadcast.value)
+    val broadcast: StateFlow<BroadcastUiState> = _broadcast.asStateFlow()
 
     private val _broadcastTelemetry = MutableStateFlow(BroadcastMatchTelemetry())
     val broadcastTelemetry: StateFlow<BroadcastMatchTelemetry> = _broadcastTelemetry.asStateFlow()
 
     private val _scores = MutableStateFlow(ScoresUiState())
-    val scores: StateFlow<ScoresUiState> = kotlinx.coroutines.flow.combine(_scores, Crm.feed) { state, f ->
-        Crm.scores(state, f)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, _scores.value)
+    val scores: StateFlow<ScoresUiState> = _scores.asStateFlow()
 
     private val _detail = MutableStateFlow(MatchDetailUiState())
     val detail: StateFlow<MatchDetailUiState> = _detail.asStateFlow()
@@ -227,14 +218,10 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     val watchedMatches: StateFlow<Map<String, WatchedMatch>> = _watchedMatches.asStateFlow()
 
     private val _news = MutableStateFlow(NewsUiState())
-    val news: StateFlow<NewsUiState> = kotlinx.coroutines.flow.combine(_news, Crm.feed) { state, f ->
-        Crm.news(state, f)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, _news.value)
+    val news: StateFlow<NewsUiState> = _news.asStateFlow()
 
     private val _storyState = MutableStateFlow(StoryUiState())
-    val storyState: StateFlow<StoryUiState> = kotlinx.coroutines.flow.combine(_storyState, Crm.feed) { state, f ->
-        Crm.stories(state, f)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, _storyState.value)
+    val storyState: StateFlow<StoryUiState> = _storyState.asStateFlow()
 
     private val _favoriteTeams = MutableStateFlow<List<FavoriteTeam>>(emptyList())
     val favoriteTeams: StateFlow<List<FavoriteTeam>> = _favoriteTeams.asStateFlow()
@@ -263,6 +250,12 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private val _profilePhotoPath = MutableStateFlow("")
     val profilePhotoPath: StateFlow<String> = _profilePhotoPath.asStateFlow()
 
+    private val _subscriptionProxy = MutableStateFlow(SubscriptionProxyConfig())
+    val subscriptionProxy: StateFlow<SubscriptionProxyConfig> = _subscriptionProxy.asStateFlow()
+
+    private val _proxyTestState = MutableStateFlow(ProxyConnectionTestState())
+    val proxyTestState: StateFlow<ProxyConnectionTestState> = _proxyTestState.asStateFlow()
+
     private var pendingDeepLinkMatchId: String? = null
     private var hasLoadedLocalConfig = false
     private var hasStartedSecondaryTasks = false
@@ -285,6 +278,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     private var articleBodyJob: Job? = null
     private var pollingJob: Job? = null
     private var teamSearchJob: Job? = null
+    private var proxyTestJob: Job? = null
 
     init {
         runStartupInitialization()
@@ -438,11 +432,15 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                     val nickname = async { runCatching { settingsStore.chatNicknameFlow.first() }.getOrDefault("") }
                     val avatarId = async { runCatching { settingsStore.chatAvatarIdFlow.first() }.getOrDefault("striker") }
                     val photoPath = async { runCatching { settingsStore.profilePhotoPathFlow.first() }.getOrDefault("") }
+                    val subProxy = async { runCatching { settingsStore.subscriptionProxyFlow.first() }.getOrDefault(SubscriptionProxyConfig()) }
                     _authOnboardingCompleted.value = authDone.await()
                     _chatNickname.value = nickname.await()
                     _chatAvatarId.value = avatarId.await()
                     val loadedPhoto = photoPath.await()
                     _profilePhotoPath.value = if (loadedPhoto.isNotBlank() && File(loadedPhoto).exists()) loadedPhoto else ""
+                    val loadedSubProxy = subProxy.await()
+                    _subscriptionProxy.value = loadedSubProxy
+                    repository.updateBroadcastProxyConfig(loadedSubProxy)
                     Quadruple(s.await(), n.await(), w.await(), f.await())
                 }
                 _settings.value = saved
@@ -452,9 +450,11 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                 syncWatchedRemindersAndMonitor(savedWatched, notif)
                 hasLoadedLocalConfig = true
 
-                // Only reload broadcast programs if user had a custom endpoint or token saved
+                // Reload broadcast programs if user had a custom endpoint/token or active broadcast proxy
+                val activeProxy = _subscriptionProxy.value
                 val customChanged = saved.customAntenUrl.trim() != defaultSettings.customAntenUrl.trim() ||
-                    saved.antenBearerToken.trim() != defaultSettings.antenBearerToken.trim()
+                    saved.antenBearerToken.trim() != defaultSettings.antenBearerToken.trim() ||
+                    (activeProxy.isBroadcastProxyActive && activeProxy.proxyApiRequests)
                 if (customChanged) {
                     loadPrograms()
                 }
@@ -561,6 +561,79 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         if (_settings.value.isDarkTheme == isDark) return
         _settings.update { it.copy(isDarkTheme = isDark) }
         viewModelScope.launch { settingsStore.setDarkTheme(isDark) }
+    }
+
+    fun saveSubscriptionProxyConfig(config: SubscriptionProxyConfig, showFeedbackToast: Boolean = true) {
+        val previous = _subscriptionProxy.value
+        val sanitizedHost = BroadcastProxyNetwork.sanitizeHost(config.host)
+        val sanitizedPort = config.port.coerceIn(1, 65535)
+        val resolvedActivatedAt = when {
+            config.isSubscriptionActive && config.activatedAtMs > 0L -> config.activatedAtMs
+            config.isSubscriptionActive && previous.activatedAtMs > 0L -> previous.activatedAtMs
+            config.isSubscriptionActive -> System.currentTimeMillis()
+            else -> 0L
+        }
+        val cleaned = config.copy(
+            activatedAtMs = resolvedActivatedAt,
+            host = sanitizedHost,
+            port = sanitizedPort,
+            username = config.username.trim()
+        )
+        _subscriptionProxy.value = cleaned
+        repository.updateBroadcastProxyConfig(cleaned)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { settingsStore.saveSubscriptionProxyConfig(cleaned) }
+        }
+
+        val apiRoutingChanged = previous.routingKey != cleaned.routingKey ||
+            previous.proxyApiRequests != cleaned.proxyApiRequests
+        if (apiRoutingChanged) {
+            loadPrograms()
+        }
+
+        if (showFeedbackToast) {
+            val message = when {
+                cleaned.isBroadcastProxyActive ->
+                    "اشتراک فعال شد · پخش زنده از پروکسی ${cleaned.protocol.shortLabel} (${cleaned.endpointDisplay}) عبور می‌کند."
+                cleaned.isSubscriptionActive ->
+                    "اشتراک ویژه فعال شد؛ آدرس و پورت پروکسی را برای پخش زنده وارد کن."
+                else ->
+                    "اشتراک غیرفعال شد · پخش زنده به حالت مستقیم برگشت."
+            }
+            showToast(message)
+        }
+    }
+
+    fun testBroadcastProxyConnection(
+        protocol: ProxyProtocol,
+        host: String,
+        port: Int,
+        username: String,
+        password: String
+    ) {
+        proxyTestJob?.cancel()
+        _proxyTestState.value = ProxyConnectionTestState(
+            isTesting = true,
+            isSuccess = null,
+            message = "در حال بررسی اتصال به سرور پروکسی…"
+        )
+        val restoreConfig = _subscriptionProxy.value
+        proxyTestJob = viewModelScope.launch {
+            val result = BroadcastProxyNetwork.testProxyConnection(
+                protocol = protocol,
+                host = host,
+                port = port,
+                username = username,
+                password = password,
+                restoreConfigAfterTest = restoreConfig
+            )
+            _proxyTestState.value = result
+        }
+    }
+
+    fun clearProxyTestState() {
+        proxyTestJob?.cancel()
+        _proxyTestState.value = ProxyConnectionTestState()
     }
 
     fun setBroadcastFilter(filter: BroadcastFilter) {
@@ -843,10 +916,6 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openNewsArticle(article: NewsArticle) {
         articleBodyJob?.cancel()
-        if (article.id.startsWith("crm-")) {
-            _news.update { it.copy(selectedArticle=article,articleBody=article.summary,isLoadingArticleBody=false) }
-            return
-        }
         _news.update {
             it.copy(
                 selectedArticle = article,
@@ -1262,7 +1331,6 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             _broadcast.update {
                 it.copy(
                     mergedGames = merged,
-                    rawPrograms = antenList + aparatList,
                     isLoadingPrograms = false,
                     programsStatus = statusMsg
                 )
@@ -1479,39 +1547,7 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun enforceCrm(f: JSONObject) {
-        val disabled = Crm.today(f).filterNot { it.optBoolean("enabled",true) }
-        val state = _broadcast.value
-        val blocked = state.mergedGames.filter { game -> disabled.any { Crm.same(it,game) } }
-            .flatMap { it.sources.values }.map { it.id }.toSet()
-        val current = state.activeProgramId
-        val blockedRaw = state.rawPrograms.filter { p ->
-            !p.isTomorrow && disabled.any { SportsRepository.areProgramsSameMatch(it.fixture,p.title) }
-        }.map { it.id }.toSet()
-        if (current != null && (current in blocked || current in blockedRaw || (current.startsWith("crm-") &&
-            listOf("servers","channels","videos","highlights").none { kind ->
-                f.rows(kind).any { it.key==current && it.s("url")==state.streamUrl }
-            }))) clearMedia()
-        state.multiViewSlots.filter { it.programId in blocked || it.programId in blockedRaw }.forEach { removeMultiViewSlot(it.slotKey) }
-        state.watchChooserGame?.let { game -> if(disabled.any { Crm.same(it,game) }) dismissWatchChooser() }
-    }
-
-    fun playCrm(item: JSONObject, title: String) {
-        val link=item.s("url")
-        if (!link.startsWith("https://") && !link.startsWith("http://")) return
-        clearMedia()
-        _broadcast.update { it.copy(activeProgramId=item.key,activeProgramTitle=title,
-            activeSourceLabel=item.s("title")+" "+item.s("quality"),streamUrl=link,
-            playerStatus="آماده پخش",watchChooserGame=null) }
-        if(item.has("matchId")) resolveAndLoadBroadcastTelemetry(title,scores.value.leagues)
-    }
-
     fun onMergedGameClicked(game: MergedBroadcastGame) {
-        if (Crm.today(Crm.feed.value).any { !it.optBoolean("enabled",true) && Crm.same(it,game) }) return
-        if (Crm.servers(game,Crm.feed.value).isNotEmpty()) {
-            _broadcast.update { it.copy(watchChooserGame = game) }
-            return
-        }
         when {
             _broadcast.value.filter == BroadcastFilter.ANTEN && game.sources.containsKey(BroadcastSource.ANTEN) -> {
                 val prog = game.sources.getValue(BroadcastSource.ANTEN)
@@ -1555,25 +1591,6 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playMatchHighlight(item: MatchHighlightItem) {
-        if (item.id.startsWith("crm-")) {
-            val row = Crm.feed.value.rows("highlights").find { it.key==item.id }
-            val link = row?.s("url").orEmpty()
-            if (link.startsWith("https://") || link.startsWith("http://")) {
-                clearMedia()
-                _broadcast.update {
-                    it.copy(
-                        activeProgramId = "highlight_" + item.id,
-                        activeProgramTitle = item.title,
-                        activeSourceLabel = "خلاصه بازی",
-                        streamUrl = link,
-                        qualities = emptyList(),
-                        activeQualityIndex = 0,
-                        playerStatus = "خلاصه بازی آمادهٔ پخش است."
-                    )
-                }
-            }
-            return
-        }
         clearMedia()
         _broadcast.update {
             it.copy(
@@ -2016,10 +2033,6 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openMatchDetail(match: MatchSummary, leagueTitle: String, sport: Int) {
-        if (match.id.startsWith("m-")) {
-            _detail.value=MatchDetailUiState(isOpen=true,match=match,leagueTitle=leagueTitle,sport=sport)
-            return
-        }
         if (match.id.isBlank() || !match.id.all(Char::isDigit)) {
             showToast("شناسهٔ این مسابقه برای نمایش جزئیات موجود نیست.")
             return
@@ -2041,8 +2054,8 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
             activeTab = DetailTab.TIMELINE,
             isLoadingEvents = sport == 1,
             isLoadingDetails = sport == 1,
-            eventsMessage = if (sport != 1) "رویدادهای لحظه‌ای این مسابقه در دسترس نیست." else null,
-            detailsMessage = if (sport != 1) "آمار و ترکیب این مسابقه در دسترس نیست." else null
+            eventsMessage = if (sport != 1) "رویدادهای این رشته در API فعلی موجود نیست؛ صفحهٔ کامل مسابقه را باز کن." else null,
+            detailsMessage = if (sport != 1) "آمار و ترکیب این رشته در API فعلی موجود نیست." else null
         )
 
         startOrRestartScorePolling()

@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Scoreboard
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -135,7 +136,10 @@ fun KhateBaziTopBar(
     userInitial: String? = null,
     avatarId: String? = null,
     profilePhotoPath: String? = null,
-    onOpenAccount: (() -> Unit)? = null
+    onOpenAccount: (() -> Unit)? = null,
+    isSubscriptionActive: Boolean = false,
+    isBroadcastProxyActive: Boolean = false,
+    onOpenSubscription: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val reducedMotion = rememberReducedMotionEnabled()
@@ -186,6 +190,37 @@ fun KhateBaziTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (onOpenSubscription != null) {
+                    TopBarActionCircle(
+                        onClick = onOpenSubscription,
+                        isActive = isSubscriptionActive || isBroadcastProxyActive,
+                        testTag = "topbar_subscription_button"
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.WorkspacePremium,
+                                contentDescription = stringResource(R.string.cd_subscription_proxy),
+                                tint = when {
+                                    isBroadcastProxyActive -> SolarGold
+                                    isSubscriptionActive -> BroadcastCyan
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(19.dp)
+                            )
+                            if (isBroadcastProxyActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 4.dp, y = (-3).dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10B981))
+                                )
+                            }
+                        }
+                    }
+                }
+
                 TopBarActionCircle(
                     onClick = onOpenNotificationSettings,
                     isActive = watchedCount > 0,

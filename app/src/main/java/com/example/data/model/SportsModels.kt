@@ -394,3 +394,67 @@ data class MultiViewSlot(
     val guestLogoUrl: String = "",
     val telemetry: BroadcastMatchTelemetry = BroadcastMatchTelemetry()
 )
+
+enum class ProxyProtocol(val id: String, val labelFa: String, val shortLabel: String) {
+    HTTP("http", "پروکسی HTTP", "HTTP"),
+    SOCKS("socks", "پروکسی SOCKS5", "SOCKS5");
+
+    companion object {
+        fun fromId(raw: String?): ProxyProtocol =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: HTTP
+    }
+}
+
+enum class SubscriptionPlan(
+    val id: String,
+    val titleFa: String,
+    val durationDays: Int,
+    val badgeFa: String
+) {
+    MONTHLY("monthly", "ماهانه", 30, "۱ ماهه"),
+    QUARTERLY("quarterly", "سه‌ماهه", 90, "پیشنهادی"),
+    YEARLY("yearly", "سالانه", 365, "به‌صرفه");
+
+    companion object {
+        fun fromId(raw: String?): SubscriptionPlan =
+            entries.firstOrNull { it.id.equals(raw, ignoreCase = true) } ?: MONTHLY
+    }
+}
+
+@Immutable
+data class SubscriptionProxyConfig(
+    val isSubscriptionActive: Boolean = false,
+    val plan: SubscriptionPlan = SubscriptionPlan.MONTHLY,
+    val activatedAtMs: Long = 0L,
+    val protocol: ProxyProtocol = ProxyProtocol.HTTP,
+    val host: String = "",
+    val port: Int = 8080,
+    val username: String = "",
+    val password: String = "",
+    val proxyApiRequests: Boolean = true
+) {
+    val hasValidProxyEndpoint: Boolean
+        get() = host.trim().isNotEmpty() && port in 1..65535
+
+    val isBroadcastProxyActive: Boolean
+        get() = isSubscriptionActive && hasValidProxyEndpoint
+
+    val routingKey: String
+        get() = if (!isBroadcastProxyActive) {
+            "direct"
+        } else {
+            "${protocol.id}://${username.trim()}:${password.hashCode()}@${host.trim()}:$port"
+        }
+
+    val endpointDisplay: String
+        get() = if (hasValidProxyEndpoint) "${host.trim()}:$port" else ""
+}
+
+@Immutable
+data class ProxyConnectionTestState(
+    val isTesting: Boolean = false,
+    val isSuccess: Boolean? = null,
+    val message: String? = null,
+    val latencyMs: Long? = null
+)
+

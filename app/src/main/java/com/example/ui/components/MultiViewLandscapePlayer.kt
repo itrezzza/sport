@@ -95,6 +95,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.example.R
@@ -104,6 +105,8 @@ import com.example.data.model.MULTI_VIEW_PRIMARY_KEY
 import com.example.data.model.MergedBroadcastGame
 import com.example.data.model.MultiViewLayoutMode
 import com.example.data.model.MultiViewSlot
+import com.example.data.model.SubscriptionProxyConfig
+import com.example.data.network.BroadcastProxyNetwork
 import com.example.data.network.SportsRepository
 import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.MidnightBg
@@ -115,21 +118,21 @@ private class SecondarySlotPlayerController(
     val exoPlayer: ExoPlayer
 ) {
     var activeStreamUrl by mutableStateOf<String?>(null)
+    var proxyConfig by mutableStateOf(SubscriptionProxyConfig())
+    var activeRoutingKey by mutableStateOf("direct")
     var isPlaying by mutableStateOf(false)
     var isBuffering by mutableStateOf(false)
     var playbackError by mutableStateOf<String?>(null)
 
     fun prepareAndPlay(url: String, isAudioFocused: Boolean) {
         activeStreamUrl = url
+        activeRoutingKey = proxyConfig.routingKey
         playbackError = null
         isBuffering = true
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36"
-            )
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(15_000)
-            .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = BroadcastProxyNetwork.createMediaDataSourceFactory(
+            config = proxyConfig,
+            applyProxy = true
+        )
 
         val isHls = url.contains(".m3u8", ignoreCase = true)
         if (isHls) {
@@ -142,7 +145,9 @@ private class SecondarySlotPlayerController(
                 .createMediaSource(mediaItem)
             exoPlayer.setMediaSource(hlsSource)
         } else {
-            exoPlayer.setMediaItem(MediaItem.fromUri(url))
+            val progressiveSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+                .createMediaSource(MediaItem.fromUri(url))
+            exoPlayer.setMediaSource(progressiveSource)
         }
         exoPlayer.volume = if (isAudioFocused) 1f else 0f
         exoPlayer.prepare()
@@ -169,7 +174,8 @@ private fun rememberSecondarySlotPlayerController(
     slotKey: String,
     streamUrl: String?,
     isAudioFocused: Boolean,
-    totalStreamCount: Int
+    totalStreamCount: Int,
+    proxyConfig: SubscriptionProxyConfig
 ): SecondarySlotPlayerController {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -261,8 +267,11 @@ private fun rememberSecondarySlotPlayerController(
         }
     }
 
-    LaunchedEffect(streamUrl) {
-        if (!streamUrl.isNullOrBlank() && controller.activeStreamUrl != streamUrl) {
+    LaunchedEffect(streamUrl, proxyConfig.routingKey) {
+        controller.proxyConfig = proxyConfig
+        if (!streamUrl.isNullOrBlank() &&
+            (controller.activeStreamUrl != streamUrl || controller.activeRoutingKey != proxyConfig.routingKey)
+        ) {
             controller.prepareAndPlay(streamUrl, isAudioFocused)
         }
     }
@@ -374,6 +383,7 @@ fun MultiViewBroadcastGrid(
                                     slot = slot,
                                     isAudioFocused = audioSlotKey == slot.slotKey,
                                     totalStreams = totalStreams,
+                                    proxyConfig = primaryController.proxyConfig,
                                     controlsVisible = controlsVisible,
                                     onTapPane = {
                                         if (audioSlotKey != slot.slotKey) {
@@ -439,6 +449,7 @@ fun MultiViewBroadcastGrid(
                             slot = secondSlot,
                             isAudioFocused = audioSlotKey == secondSlot.slotKey,
                             totalStreams = totalStreams,
+                            proxyConfig = primaryController.proxyConfig,
                             controlsVisible = controlsVisible,
                             onTapPane = {
                                 if (audioSlotKey != secondSlot.slotKey) {
@@ -513,6 +524,7 @@ fun MultiViewBroadcastGrid(
                                     slot = slot1,
                                     isAudioFocused = audioSlotKey == slot1.slotKey,
                                     totalStreams = totalStreams,
+                                    proxyConfig = primaryController.proxyConfig,
                                     controlsVisible = controlsVisible,
                                     onTapPane = {
                                         if (audioSlotKey != slot1.slotKey) {
@@ -557,6 +569,7 @@ fun MultiViewBroadcastGrid(
                                     slot = slot2,
                                     isAudioFocused = audioSlotKey == slot2.slotKey,
                                     totalStreams = totalStreams,
+                                    proxyConfig = primaryController.proxyConfig,
                                     controlsVisible = controlsVisible,
                                     onTapPane = {
                                         if (audioSlotKey != slot2.slotKey) {
@@ -594,6 +607,7 @@ fun MultiViewBroadcastGrid(
                                     slot = slot3,
                                     isAudioFocused = audioSlotKey == slot3.slotKey,
                                     totalStreams = totalStreams,
+                                    proxyConfig = primaryController.proxyConfig,
                                     controlsVisible = controlsVisible,
                                     onTapPane = {
                                         if (audioSlotKey != slot3.slotKey) {
@@ -921,6 +935,7 @@ private fun ExtraMultiViewPane(
     slot: MultiViewSlot,
     isAudioFocused: Boolean,
     totalStreams: Int,
+    proxyConfig: SubscriptionProxyConfig,
     controlsVisible: Boolean,
     onTapPane: () -> Unit,
     onToggleAudio: () -> Unit,
@@ -933,7 +948,8 @@ private fun ExtraMultiViewPane(
         slotKey = slot.slotKey,
         streamUrl = slot.streamUrl,
         isAudioFocused = isAudioFocused,
-        totalStreamCount = totalStreams
+        totalStreamCount = totalStreams,
+        proxyConfig = proxyConfig
     )
 
     val borderColor = if (isAudioFocused) PlBroadcastBrightPurple else Color.White.copy(alpha = 0.18f)

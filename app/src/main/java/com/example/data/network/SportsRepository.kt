@@ -19,6 +19,7 @@ import com.example.data.model.NewsCategory
 import com.example.data.model.NewsFeedData
 import com.example.data.model.StatEntry
 import com.example.data.model.StreamQuality
+import com.example.data.model.SubscriptionProxyConfig
 import com.example.data.model.TeamInfo
 import com.example.data.model.TeamSearchResult
 import com.example.data.model.WorldTeamDirectory
@@ -71,6 +72,58 @@ class SportsRepository {
         .build()
 
     @Volatile
+    private var broadcastProxyConfig: SubscriptionProxyConfig = SubscriptionProxyConfig()
+
+    @Volatile
+    private var cachedProxyRoutingKey: String = "direct"
+
+    @Volatile
+    private var proxiedBroadcastClient: OkHttpClient? = null
+
+    @Volatile
+    private var proxiedBroadcastFastClient: OkHttpClient? = null
+
+    fun updateBroadcastProxyConfig(config: SubscriptionProxyConfig) {
+        broadcastProxyConfig = config
+        BroadcastProxyNetwork.syncSocksAuthenticator(config)
+        val key = if (config.isBroadcastProxyActive && config.proxyApiRequests) config.routingKey else "direct"
+        if (key == "direct") {
+            cachedProxyRoutingKey = "direct"
+            proxiedBroadcastClient = null
+            proxiedBroadcastFastClient = null
+            return
+        }
+        synchronized(this) {
+            if (cachedProxyRoutingKey == key && proxiedBroadcastClient != null) return
+            val built = runCatching {
+                BroadcastProxyNetwork.buildProxiedOkHttpClient(
+                    protocol = config.protocol,
+                    host = config.host,
+                    port = config.port,
+                    username = config.username,
+                    password = config.password,
+                    connectTimeoutSec = 12L,
+                    readTimeoutSec = 18L
+                )
+            }.getOrNull()
+            proxiedBroadcastClient = built
+            proxiedBroadcastFastClient = built?.newBuilder()
+                ?.connectTimeout(6, TimeUnit.SECONDS)
+                ?.readTimeout(10, TimeUnit.SECONDS)
+                ?.build()
+            cachedProxyRoutingKey = if (built != null) key else "direct"
+        }
+    }
+
+    private fun resolveHttpClient(useBroadcastProxy: Boolean, fastFailover: Boolean = false): OkHttpClient {
+        if (useBroadcastProxy && broadcastProxyConfig.isBroadcastProxyActive && broadcastProxyConfig.proxyApiRequests) {
+            val activeProxied = if (fastFailover) proxiedBroadcastFastClient else proxiedBroadcastClient
+            if (activeProxied != null) return activeProxied
+        }
+        return if (fastFailover) fastFailoverClient else client
+    }
+
+    @Volatile
     private var preferredAparatHost: String? = null
 
     @Volatile
@@ -113,7 +166,8 @@ class SportsRepository {
                         runCatching {
                             val jsonText = executeAparatGet(
                                 pathAndQuery = "/api/fa/v1/sport/sport/get_today_match_data?uuid=",
-                                preferIrHost = true
+                                preferIrHost = true,
+                                useBroadcastProxy = true
                             )
                             val nowMs = effectiveNowMs()
                             parseAparatProgramsFeed(
@@ -130,7 +184,8 @@ class SportsRepository {
                             runCatching {
                                 val jsonText = executeAparatGet(
                                     pathAndQuery = "/api/fa/v1/sport/sport/get_tomorrow_match_data?uuid=",
-                                    preferIrHost = true
+                                    preferIrHost = true,
+                                    useBroadcastProxy = true
                                 )
                                 val nowMs = effectiveNowMs()
                                 parseAparatProgramsFeed(
@@ -149,7 +204,8 @@ class SportsRepository {
                         runCatching {
                             val jsonText = executeAparatGet(
                                 pathAndQuery = "/api/fa/v2/home/home/home_data",
-                                preferIrHost = true
+                                preferIrHost = true,
+                                useBroadcastProxy = true
                             )
                             val nowMs = effectiveNowMs()
                             parseAparatHomeData(
@@ -165,7 +221,8 @@ class SportsRepository {
                             runCatching {
                                 val jsonText = executeAparatGet(
                                     pathAndQuery = "/api/fa/v1/sport/sport/get_home_data",
-                                    preferIrHost = true
+                                    preferIrHost = true,
+                                    useBroadcastProxy = true
                                 )
                                 val nowMs = effectiveNowMs()
                                 parseAparatHomeData(
@@ -185,7 +242,8 @@ class SportsRepository {
                             runCatching {
                                 val jsonText = executeAparatGet(
                                     pathAndQuery = "/api/fa/v1/sport/sport/get_yesterday_match_data?uuid=",
-                                    preferIrHost = true
+                                    preferIrHost = true,
+                                    useBroadcastProxy = true
                                 )
                                 val nowMs = effectiveNowMs()
                                 parseAparatProgramsFeed(
@@ -243,7 +301,8 @@ class SportsRepository {
                     runCatching {
                         executeGet(
                             url = "$ANTEN_MAPI_PROGRAMS_URL?offset=$offset&count=$pageSize",
-                            bearerToken = antenToken
+                            bearerToken = antenToken,
+                            useBroadcastProxy = true
                         )
                     }.getOrNull()
                 }
@@ -269,7 +328,7 @@ class SportsRepository {
                             pageSize = pageSize
                         )
                         val nextRaw = runCatching {
-                            executeGet(url = nextUrl, bearerToken = antenToken)
+                            executeGet(url = nextUrl, bearerToken = antenToken, useBroadcastProxy = true)
                         }.getOrNull()
                         if (nextRaw.isNullOrBlank() || nextRaw == lastRaw) break
                         pages.add(nextRaw)
@@ -282,7 +341,7 @@ class SportsRepository {
 
         if (pages.isEmpty()) {
             val fallbackUrl = trimmedCustom.ifBlank { BroadcastSource.ANTEN.defaultUrl }
-            val firstRaw = executeGet(fallbackUrl, bearerToken = antenToken)
+            val firstRaw = executeGet(fallbackUrl, bearerToken = antenToken, useBroadcastProxy = true)
             pages.add(firstRaw)
             val nowMsCheck = effectiveNowMs()
             val todayIsoCheck = currentTehranIsoDate(nowMsCheck)
@@ -298,7 +357,7 @@ class SportsRepository {
                 )
                 if (nextUrl.isBlank()) break
                 val nextRaw = runCatching {
-                    executeGet(url = nextUrl, bearerToken = antenToken)
+                    executeGet(url = nextUrl, bearerToken = antenToken, useBroadcastProxy = true)
                 }.getOrNull()
                 if (nextRaw.isNullOrBlank() || nextRaw == lastRaw) break
                 pages.add(nextRaw)
@@ -605,7 +664,10 @@ class SportsRepository {
         when (program.source) {
             BroadcastSource.APARAT -> {
                 val encoded = URLEncoder.encode(program.id, "UTF-8")
-                val raw = executeAparatGet("/api/fa/v1/sport/sport/get_match_with_uuid?uuid=$encoded")
+                val raw = executeAparatGet(
+                    pathAndQuery = "/api/fa/v1/sport/sport/get_match_with_uuid?uuid=$encoded",
+                    useBroadcastProxy = true
+                )
                 val root = JSONObject(raw)
                 val data = root.optJSONObject("data") ?: root
                 val list = mutableListOf<StreamQuality>()
@@ -633,10 +695,10 @@ class SportsRepository {
                     .substringBefore("/programs")
                     .trimEnd('/')
                 val raw = try {
-                    executeGet("$base/programs/details/${program.id}", bearerToken = antenToken)
+                    executeGet("$base/programs/details/${program.id}", bearerToken = antenToken, useBroadcastProxy = true)
                 } catch (e: HttpStatusException) {
                     if (e.code == 404) {
-                        executeGet("$base/programs/${program.id}", bearerToken = antenToken)
+                        executeGet("$base/programs/${program.id}", bearerToken = antenToken, useBroadcastProxy = true)
                     } else {
                         throw e
                     }
@@ -669,7 +731,7 @@ class SportsRepository {
     ): String = withContext(Dispatchers.IO) {
         if (!quality.directUrl.isNullOrBlank()) return@withContext quality.directUrl
         val accessUrl = quality.accessUrl ?: throw IllegalStateException("آدرس دسترسی پخش موجود نیست.")
-        val raw = executeGet(accessUrl, bearerToken = antenToken)
+        val raw = executeGet(accessUrl, bearerToken = antenToken, useBroadcastProxy = true)
         val root = JSONObject(raw)
         val data = root.optJSONObject("data") ?: root
         val url = data.optString("url").trim()
@@ -1628,7 +1690,8 @@ class SportsRepository {
     private fun executeAparatGet(
         pathAndQuery: String,
         accept: String = "application/json, text/plain, */*",
-        preferIrHost: Boolean = true
+        preferIrHost: Boolean = true,
+        useBroadcastProxy: Boolean = false
     ): String {
         val defaultHosts = if (preferIrHost) {
             listOf("https://www.aparatsport.ir", "https://www.aparatsport.com")
@@ -1652,7 +1715,10 @@ class SportsRepository {
                 .header("Origin", host)
                 .header("Accept-Language", "fa-IR,fa;q=0.9,en-US;q=0.8,en;q=0.7")
                 .build()
-            val httpClient = if (index < hosts.lastIndex) fastFailoverClient else client
+            val httpClient = resolveHttpClient(
+                useBroadcastProxy = useBroadcastProxy,
+                fastFailover = index < hosts.lastIndex
+            )
             try {
                 val body = executeRequest(request, httpClient)
                 val trimmed = body.trimStart()
@@ -1680,7 +1746,8 @@ class SportsRepository {
     private fun executeGet(
         url: String,
         bearerToken: String = "",
-        accept: String = "application/json"
+        accept: String = "application/json",
+        useBroadcastProxy: Boolean = false
     ): String {
         val builder = Request.Builder()
             .url(url)
@@ -1694,7 +1761,7 @@ class SportsRepository {
         if (bearerToken.isNotBlank()) {
             builder.header("Authorization", "Bearer ${bearerToken.trim()}")
         }
-        return executeRequest(builder.build())
+        return executeRequest(builder.build(), resolveHttpClient(useBroadcastProxy = useBroadcastProxy))
     }
 
     private fun executeRequest(request: Request, httpClient: OkHttpClient = client): String {

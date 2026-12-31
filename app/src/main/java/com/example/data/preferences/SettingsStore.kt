@@ -6,12 +6,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.BroadcastSource
 import com.example.data.model.ConnectionSettings
 import com.example.data.model.FavoriteTeam
 import com.example.data.model.NotificationSettings
+import com.example.data.model.ProxyProtocol
+import com.example.data.model.SubscriptionPlan
+import com.example.data.model.SubscriptionProxyConfig
 import com.example.data.model.WatchedMatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,6 +40,15 @@ class SettingsStore(private val context: Context) {
         val CHAT_NICKNAME = stringPreferencesKey("chat_nickname")
         val CHAT_AVATAR_ID = stringPreferencesKey("chat_avatar_id")
         val PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
+        val SUBSCRIPTION_ACTIVE = booleanPreferencesKey("subscription_active")
+        val SUBSCRIPTION_PLAN = stringPreferencesKey("subscription_plan")
+        val SUBSCRIPTION_ACTIVATED_AT = longPreferencesKey("subscription_activated_at")
+        val PROXY_PROTOCOL = stringPreferencesKey("proxy_protocol")
+        val PROXY_HOST = stringPreferencesKey("proxy_host")
+        val PROXY_PORT = intPreferencesKey("proxy_port")
+        val PROXY_USERNAME = stringPreferencesKey("proxy_username")
+        val PROXY_PASSWORD = stringPreferencesKey("proxy_password")
+        val PROXY_API_REQUESTS = booleanPreferencesKey("proxy_api_requests")
     }
 
     val settingsFlow: Flow<ConnectionSettings> = context.dataStore.data.map { prefs ->
@@ -82,6 +95,20 @@ class SettingsStore(private val context: Context) {
 
     val profilePhotoPathFlow: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[Keys.PROFILE_PHOTO_PATH].orEmpty()
+    }
+
+    val subscriptionProxyFlow: Flow<SubscriptionProxyConfig> = context.dataStore.data.map { prefs ->
+        SubscriptionProxyConfig(
+            isSubscriptionActive = prefs[Keys.SUBSCRIPTION_ACTIVE] ?: false,
+            plan = SubscriptionPlan.fromId(prefs[Keys.SUBSCRIPTION_PLAN]),
+            activatedAtMs = prefs[Keys.SUBSCRIPTION_ACTIVATED_AT] ?: 0L,
+            protocol = ProxyProtocol.fromId(prefs[Keys.PROXY_PROTOCOL]),
+            host = prefs[Keys.PROXY_HOST].orEmpty(),
+            port = prefs[Keys.PROXY_PORT] ?: 8080,
+            username = prefs[Keys.PROXY_USERNAME].orEmpty(),
+            password = prefs[Keys.PROXY_PASSWORD].orEmpty(),
+            proxyApiRequests = prefs[Keys.PROXY_API_REQUESTS] ?: true
+        )
     }
 
     suspend fun setSelectedSource(source: BroadcastSource) {
@@ -153,6 +180,20 @@ class SettingsStore(private val context: Context) {
     suspend fun setProfilePhotoPath(path: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.PROFILE_PHOTO_PATH] = path.trim()
+        }
+    }
+
+    suspend fun saveSubscriptionProxyConfig(config: SubscriptionProxyConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SUBSCRIPTION_ACTIVE] = config.isSubscriptionActive
+            prefs[Keys.SUBSCRIPTION_PLAN] = config.plan.id
+            prefs[Keys.SUBSCRIPTION_ACTIVATED_AT] = config.activatedAtMs
+            prefs[Keys.PROXY_PROTOCOL] = config.protocol.id
+            prefs[Keys.PROXY_HOST] = config.host.trim()
+            prefs[Keys.PROXY_PORT] = config.port.coerceIn(1, 65535)
+            prefs[Keys.PROXY_USERNAME] = config.username.trim()
+            prefs[Keys.PROXY_PASSWORD] = config.password
+            prefs[Keys.PROXY_API_REQUESTS] = config.proxyApiRequests
         }
     }
 

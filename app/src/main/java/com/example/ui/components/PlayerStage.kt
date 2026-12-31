@@ -130,6 +130,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
@@ -142,6 +143,8 @@ import com.example.data.model.MergedBroadcastGame
 import com.example.data.model.MultiViewLayoutMode
 import com.example.data.model.MultiViewSlot
 import com.example.data.model.StreamQuality
+import com.example.data.model.SubscriptionProxyConfig
+import com.example.data.network.BroadcastProxyNetwork
 import com.example.data.network.SportsRepository
 import com.example.ui.theme.ElectricLime
 import com.example.ui.theme.LiveCrimson
@@ -187,6 +190,9 @@ class BroadcastPlayerController(
     val exoPlayer: ExoPlayer
 ) {
     var activeStreamUrl by mutableStateOf<String?>(null)
+    var proxyConfig by mutableStateOf(SubscriptionProxyConfig())
+    var applyProxyToStream by mutableStateOf(true)
+    var activeRoutingKey by mutableStateOf("direct")
     var hlsTracks by mutableStateOf<List<HlsTrackOption>>(emptyList())
     var selectedTrackId by mutableStateOf("auto")
     var isMuted by mutableStateOf(false)
@@ -211,17 +217,23 @@ class BroadcastPlayerController(
     var videoHeight by mutableIntStateOf(0)
     var videoBoundsInWindow by mutableStateOf<Rect?>(null)
 
+    val isUsingProxy: Boolean
+        get() = applyProxyToStream && proxyConfig.isBroadcastProxyActive
+
     fun prepareAndPlayStream(url: String) {
         activeStreamUrl = url
+        val effectiveRouting = if (applyProxyToStream && proxyConfig.isBroadcastProxyActive) {
+            proxyConfig.routingKey
+        } else {
+            "direct"
+        }
+        activeRoutingKey = effectiveRouting
         playbackError = null
         isBuffering = true
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent(
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36"
-            )
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(15_000)
-            .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = BroadcastProxyNetwork.createMediaDataSourceFactory(
+            config = proxyConfig,
+            applyProxy = applyProxyToStream
+        )
         val isHls = url.contains(".m3u8", ignoreCase = true)
         isLiveStream = isHls
         if (isHls) {
@@ -234,7 +246,9 @@ class BroadcastPlayerController(
                 .createMediaSource(mediaItem)
             exoPlayer.setMediaSource(hlsSource)
         } else {
-            exoPlayer.setMediaItem(MediaItem.fromUri(url))
+            val progressiveSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+                .createMediaSource(MediaItem.fromUri(url))
+            exoPlayer.setMediaSource(progressiveSource)
         }
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
@@ -242,6 +256,7 @@ class BroadcastPlayerController(
 
     fun clearStream() {
         activeStreamUrl = null
+        activeRoutingKey = "direct"
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
         isPlaying = false
@@ -322,7 +337,9 @@ class BroadcastPlayerController(
 @Composable
 fun rememberBroadcastPlayerController(
     streamUrl: String?,
-    onPlayerError: (String) -> Unit
+    onPlayerError: (String) -> Unit,
+    proxyConfig: SubscriptionProxyConfig = SubscriptionProxyConfig(),
+    applyProxyToStream: Boolean = true
 ): BroadcastPlayerController {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -439,7 +456,18 @@ fun rememberBroadcastPlayerController(
         }
     }
 
-    LaunchedEffect(streamUrl) {
+    val effectiveRoutingKey = remember(proxyConfig, applyProxyToStream) {
+        if (applyProxyToStream && proxyConfig.isBroadcastProxyActive) proxyConfig.routingKey else "direct"
+    }
+
+    LaunchedEffect(proxyConfig, applyProxyToStream) {
+        controller.proxyConfig = proxyConfig
+        controller.applyProxyToStream = applyProxyToStream
+    }
+
+    LaunchedEffect(streamUrl, effectiveRoutingKey) {
+        controller.proxyConfig = proxyConfig
+        controller.applyProxyToStream = applyProxyToStream
         controller.selectedTrackId = "auto"
         controller.hlsTracks = emptyList()
         controller.playbackError = null
@@ -447,7 +475,7 @@ fun rememberBroadcastPlayerController(
         controller.hudInteractionTick += 1
         if (streamUrl.isNullOrBlank()) {
             controller.clearStream()
-        } else if (controller.activeStreamUrl != streamUrl) {
+        } else if (controller.activeStreamUrl != streamUrl || controller.activeRoutingKey != effectiveRoutingKey) {
             controller.prepareAndPlayStream(streamUrl)
         }
     }

@@ -9,6 +9,7 @@
     <string name="cd_match_notifications">یادآور و اعلان مسابقه</string>
     <string name="cd_unwatch_match">لغو اعلان مسابقه</string>
     <string name="cd_notification_settings">تنظیمات اعلان‌ها</string>
+    <string name="cd_subscription_proxy">اشتراک ویژه و تنظیمات پروکسی پخش زنده</string>
     <string name="splash_broadcast_subtitle">LIVE SPORTS BROADCAST</string>
     <string name="splash_preparing_experience">PREPARING YOUR EXPERIENCE</string>
     <string name="splash_stage_config">در حال آماده‌سازی تنظیمات…</string>

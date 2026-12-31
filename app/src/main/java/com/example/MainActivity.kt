@@ -63,7 +63,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.authStateFlow
-import com.example.auth.emailAuth
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOutGoogleAndFirebase
 import com.example.data.model.AppTab
@@ -88,6 +87,7 @@ import com.example.ui.components.PictureInPictureVideoStage
 import com.example.ui.components.ProvideSharedLivePulseClock
 import com.example.ui.components.StadiumAtmosphericBackdrop
 import com.example.ui.components.StartupSplashOverlay
+import com.example.ui.components.SubscriptionProxySheet
 import com.example.ui.components.TabIconWithLiveBadge
 import com.example.ui.components.UserAvatarPreset
 import com.example.ui.components.WatchSourceChooserSheet
@@ -112,7 +112,7 @@ import com.example.ui.theme.KhateBaziTheme
 import com.example.ui.viewmodel.LiveChatViewModel
 import com.example.ui.viewmodel.SportsViewModel
 import com.google.firebase.Firebase
-import com.example.auth.AppUser
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
@@ -125,7 +125,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Crm.attach(this, applicationContext, viewModel)
         if (coilConfigured.compareAndSet(false, true)) {
             val appCtx = applicationContext
             Coil.setImageLoader {
@@ -184,7 +183,6 @@ class MainActivity : ComponentActivity() {
                 KhateBaziTheme(darkTheme = isDarkTheme) {
                     ProvideSharedLivePulseClock {
                         KhateBaziApp(viewModel = viewModel)
-                        CrmUpdate(viewModel)
                     }
                 }
             }
@@ -214,9 +212,8 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
     val chatAvatarId by viewModel.chatAvatarId.collectAsStateWithLifecycle()
     val profilePhotoPath by viewModel.profilePhotoPath.collectAsStateWithLifecycle()
     val currentUser by remember {
-        com.example.auth.SessionStore.init(context)
-        com.example.auth.authStateFlow()
-    }.collectAsStateWithLifecycle(initialValue = com.example.auth.SessionStore.user.value)
+        Firebase.auth.authStateFlow()
+    }.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val authScope = rememberCoroutineScope()
@@ -346,7 +343,7 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
 @Composable
 private fun KhateBaziMainContent(
     viewModel: SportsViewModel,
-    currentUser: AppUser?,
+    currentUser: FirebaseUser?,
     chatNickname: String,
     chatAvatarId: String,
     profilePhotoPath: String,
@@ -386,7 +383,9 @@ private fun KhateBaziMainContent(
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showNotificationSheet by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showSubscriptionSheet by remember { mutableStateOf(false) }
     var isChatOpen by rememberSaveable { mutableStateOf(false) }
+    val subscriptionProxy by viewModel.subscriptionProxy.collectAsStateWithLifecycle()
 
     LaunchedEffect(hasActiveProgram, isHighlightPlaying) {
         if (!hasActiveProgram || isHighlightPlaying) {
@@ -401,19 +400,8 @@ private fun KhateBaziMainContent(
         pendingNotificationAction = null
         if (granted) {
             action?.invoke()
-        } else if (action != null) {
+        } else {
             viewModel.showToast("برای دریافت یادآور بازی، مجوز اعلان را فعال کن.")
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            val prefs = context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("notif_permission_asked", false)) {
-                prefs.edit().putBoolean("notif_permission_asked", true).apply()
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
     }
 
@@ -446,7 +434,9 @@ private fun KhateBaziMainContent(
 
     val playerController = rememberBroadcastPlayerController(
         streamUrl = streamUrl,
-        onPlayerError = viewModel::onPlayerError
+        onPlayerError = viewModel::onPlayerError,
+        proxyConfig = subscriptionProxy,
+        applyProxyToStream = !isHighlightPlaying
     )
     KeepActivityScreenOnEffect(enabled = hasActiveProgram)
 
@@ -564,6 +554,9 @@ private fun KhateBaziMainContent(
                         userInitial = topBarUserInitial,
                         avatarId = chatAvatarId,
                         profilePhotoPath = profilePhotoPath,
+                        isSubscriptionActive = subscriptionProxy.isSubscriptionActive,
+                        isBroadcastProxyActive = subscriptionProxy.isBroadcastProxyActive,
+                        onOpenSubscription = { showSubscriptionSheet = true },
                         onOpenAccount = { showAccountSheet = true },
                         onOpenNotificationSettings = { showNotificationSheet = true }
                     )
@@ -594,9 +587,7 @@ private fun KhateBaziMainContent(
                             .weight(1f)
                             .fillMaxHeight()
                     ) {
-                        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-                          Crossfade(
-                            modifier = Modifier.weight(1f),
+                        Crossfade(
                             targetState = currentTab,
                             animationSpec = tween(durationMillis = 110),
                             label = "screenTransition"
@@ -607,10 +598,9 @@ private fun KhateBaziMainContent(
                                 playerController = playerController,
                                 runWithNotificationPermission = runWithNotificationPermission,
                                 isChatOpen = isChatOpen,
-                                onToggleChat = null,
+                                onToggleChat = toggleChatCallback,
                                 inlineChatOverlay = inlineChatOverlay
                             )
-                          }
                         }
                     }
                 }
@@ -624,6 +614,9 @@ private fun KhateBaziMainContent(
             onDismissNotificationSheet = { showNotificationSheet = false },
             showAccountSheet = showAccountSheet,
             onDismissAccountSheet = { showAccountSheet = false },
+            showSubscriptionSheet = showSubscriptionSheet,
+            onOpenSubscriptionSheet = { showSubscriptionSheet = true },
+            onDismissSubscriptionSheet = { showSubscriptionSheet = false },
             currentUser = currentUser,
             chatNickname = chatNickname,
             chatAvatarId = chatAvatarId,
@@ -633,7 +626,7 @@ private fun KhateBaziMainContent(
             onGoogleSignIn = onGoogleSignIn,
             onSignOut = handleSignOut,
             isChatOpen = isChatOpen,
-            onToggleChat = null,
+            onToggleChat = toggleChatCallback,
             fullscreenChatOverlay = fullscreenChatOverlay,
             runWithNotificationPermission = runWithNotificationPermission
         )
@@ -646,7 +639,7 @@ private fun BoxScope.PlayerLiveChatOverlayHost(
     isCompactInline: Boolean,
     roomKey: String,
     programTitle: String,
-    currentUser: AppUser?,
+    currentUser: FirebaseUser?,
     chatNickname: String,
     chatAvatarId: String,
     profilePhotoPath: String,
@@ -746,6 +739,9 @@ private fun TopBarHost(
     userInitial: String?,
     avatarId: String?,
     profilePhotoPath: String?,
+    isSubscriptionActive: Boolean,
+    isBroadcastProxyActive: Boolean,
+    onOpenSubscription: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenNotificationSettings: () -> Unit
 ) {
@@ -782,7 +778,10 @@ private fun TopBarHost(
         userInitial = userInitial,
         avatarId = avatarId,
         profilePhotoPath = profilePhotoPath,
-        onOpenAccount = onOpenAccount
+        onOpenAccount = onOpenAccount,
+        isSubscriptionActive = isSubscriptionActive,
+        isBroadcastProxyActive = isBroadcastProxyActive,
+        onOpenSubscription = onOpenSubscription
     )
 }
 
@@ -984,7 +983,10 @@ private fun OverlaysHost(
     onDismissNotificationSheet: () -> Unit,
     showAccountSheet: Boolean,
     onDismissAccountSheet: () -> Unit,
-    currentUser: AppUser?,
+    showSubscriptionSheet: Boolean,
+    onOpenSubscriptionSheet: () -> Unit,
+    onDismissSubscriptionSheet: () -> Unit,
+    currentUser: FirebaseUser?,
     chatNickname: String,
     chatAvatarId: String,
     profilePhotoPath: String,
@@ -999,8 +1001,21 @@ private fun OverlaysHost(
 ) {
     val watchedMatches by viewModel.watchedMatches.collectAsStateWithLifecycle()
     val favoriteTeams by viewModel.favoriteTeams.collectAsStateWithLifecycle()
+    val subscriptionProxy by viewModel.subscriptionProxy.collectAsStateWithLifecycle()
+    val proxyTestState by viewModel.proxyTestState.collectAsStateWithLifecycle()
     val favoriteTeamNames = remember(favoriteTeams) {
         favoriteTeams.map { it.name.lowercase() }.toSet()
+    }
+
+    if (showSubscriptionSheet) {
+        SubscriptionProxySheet(
+            config = subscriptionProxy,
+            testState = proxyTestState,
+            onSaveConfig = { updated -> viewModel.saveSubscriptionProxyConfig(updated) },
+            onTestConnection = viewModel::testBroadcastProxyConnection,
+            onClearTestState = viewModel::clearProxyTestState,
+            onDismiss = onDismissSubscriptionSheet
+        )
     }
 
     if (showAccountSheet) {
@@ -1020,7 +1035,9 @@ private fun OverlaysHost(
                 viewModel.showToast("تغییرات پروفایل ذخیره شد.")
             },
             onSignOut = onSignOut,
-            onDismiss = onDismissAccountSheet
+            onDismiss = onDismissAccountSheet,
+            subscriptionProxyConfig = subscriptionProxy,
+            onOpenSubscription = onOpenSubscriptionSheet
         )
     }
 
@@ -1044,13 +1061,11 @@ private fun OverlaysHost(
         viewModel.broadcast.map { it.watchChooserGame }
     }.collectAsStateWithLifecycle(initialValue = null)
     watchChooserGame?.let { game ->
-        CrmChooser(game, viewModel) {
-          WatchSourceChooserSheet(
+        WatchSourceChooserSheet(
             game = game,
             onSelectSource = { source -> viewModel.selectProgramFromChooser(game, source) },
             onDismiss = viewModel::dismissWatchChooser
-          )
-        }
+        )
     }
 
     val news by viewModel.news.collectAsStateWithLifecycle()

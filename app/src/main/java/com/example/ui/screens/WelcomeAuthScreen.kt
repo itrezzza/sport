@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.PersonAddAlt1
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -103,13 +104,15 @@ import com.example.ui.components.PlPlum
 import com.example.ui.components.UserAvatarBadge
 import com.example.ui.components.UserAvatarPickerRow
 import com.example.ui.components.rememberReducedMotionEnabled
+import com.example.data.model.SubscriptionProxyConfig
 import com.example.ui.theme.BeinViolet
 import com.example.ui.theme.BeinVioletBright
 import com.example.ui.theme.BeinVioletDeep
 import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.auth.AppUser
+import com.example.ui.theme.SolarGold
+import com.google.firebase.auth.FirebaseUser
 
 private enum class WelcomeAuthMode {
     SIGN_IN,
@@ -145,8 +148,8 @@ fun WelcomeAuthScreen(
             .testTag("welcome_auth_screen")
     ) {
         // 1. Full-bleed Night Football Stadium Backdrop
-        coil.compose.AsyncImage(
-            model = "https://crm.livedub.ir/uploads/auth-hero.jpg",
+        Image(
+            painter = painterResource(id = R.drawable.img_auth_stadium_hero_1797636069406),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter,
@@ -807,7 +810,7 @@ private fun AuthModeTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserAccountSheet(
-    currentUser: AppUser?,
+    currentUser: FirebaseUser?,
     chatNickname: String,
     selectedAvatarId: String,
     profilePhotoPath: String,
@@ -819,7 +822,9 @@ fun UserAccountSheet(
     onGoogleSignIn: () -> Unit,
     onSaveNickname: (String) -> Unit,
     onSignOut: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    subscriptionProxyConfig: SubscriptionProxyConfig = SubscriptionProxyConfig(),
+    onOpenSubscription: (() -> Unit)? = null
 ) {
     val isDark = LocalIsDarkTheme.current
     var nickInput by remember(chatNickname) { mutableStateOf(chatNickname) }
@@ -1068,6 +1073,66 @@ fun UserAccountSheet(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Black
                         )
+                    }
+                }
+            }
+
+            if (onOpenSubscription != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                val isProxyReady = subscriptionProxyConfig.isBroadcastProxyActive
+                val isSubOn = subscriptionProxyConfig.isSubscriptionActive
+                Surface(
+                    onClick = {
+                        onDismiss()
+                        onOpenSubscription()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isProxyReady) {
+                        SolarGold.copy(alpha = if (isDark) 0.14f else 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.60f)
+                    },
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isProxyReady) SolarGold.copy(alpha = 0.55f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_open_subscription_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WorkspacePremium,
+                            contentDescription = null,
+                            tint = if (isProxyReady) SolarGold else BroadcastCyan,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "اشتراک ویژه و پروکسی پخش زنده",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Black,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    isProxyReady -> "فعال · ${subscriptionProxyConfig.protocol.shortLabel} (${subscriptionProxyConfig.endpointDisplay})"
+                                    isSubOn -> "اشتراک فعال · نیاز به تنظیم آدرس پروکسی"
+                                    else -> "فعال‌سازی اشتراک و تنظیم پروکسی HTTP یا SOCKS5"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
