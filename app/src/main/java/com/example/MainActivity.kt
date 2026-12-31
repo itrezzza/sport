@@ -483,57 +483,11 @@ private fun KhateBaziMainContent(
         onSignOut()
     }
 
-    val toggleChatCallback: (() -> Unit)? = if (!isHighlightPlaying && hasActiveProgram) {
-        { isChatOpen = !isChatOpen }
-    } else {
-        null
-    }
+    val toggleChatCallback: (() -> Unit)? = null
 
-    val inlineChatOverlay: (@Composable BoxScope.() -> Unit)? = if (!isHighlightPlaying && hasActiveProgram) {
-        {
-            PlayerLiveChatOverlayHost(
-                isOpen = isChatOpen,
-                isCompactInline = true,
-                roomKey = activeChatRoomKey,
-                programTitle = activeProgramTitle,
-                currentUser = currentUser,
-                chatNickname = chatNickname,
-                chatAvatarId = chatAvatarId,
-                profilePhotoPath = profilePhotoPath,
-                isSigningIn = isSigningIn,
-                authError = authError,
-                onGoogleSignIn = onGoogleSignIn,
-                onSignOut = handleSignOut,
-                onChatActionError = viewModel::showToast,
-                onClose = { isChatOpen = false }
-            )
-        }
-    } else {
-        null
-    }
+    val inlineChatOverlay: (@Composable BoxScope.() -> Unit)? = null
 
-    val fullscreenChatOverlay: (@Composable BoxScope.() -> Unit)? = if (!isHighlightPlaying && hasActiveProgram) {
-        {
-            PlayerLiveChatOverlayHost(
-                isOpen = isChatOpen,
-                isCompactInline = false,
-                roomKey = activeChatRoomKey,
-                programTitle = activeProgramTitle,
-                currentUser = currentUser,
-                chatNickname = chatNickname,
-                chatAvatarId = chatAvatarId,
-                profilePhotoPath = profilePhotoPath,
-                isSigningIn = isSigningIn,
-                authError = authError,
-                onGoogleSignIn = onGoogleSignIn,
-                onSignOut = handleSignOut,
-                onChatActionError = viewModel::showToast,
-                onClose = { isChatOpen = false }
-            )
-        }
-    } else {
-        null
-    }
+    val fullscreenChatOverlay: (@Composable BoxScope.() -> Unit)? = null
 
     val topBarUserInitial = remember(currentUser, chatNickname) {
         val label = chatNickname.ifBlank { currentUser?.displayName.orEmpty() }.trim()
