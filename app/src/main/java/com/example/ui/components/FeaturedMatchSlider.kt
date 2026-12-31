@@ -163,7 +163,7 @@ fun FeaturedMatchSlider(
     LaunchedEffect(slides.size, isDragged) {
         if (slides.size <= 1 || isDragged) return@LaunchedEffect
         while (isActive) {
-            delay(4600L)
+            delay(12000L)
             if (!pagerState.isScrollInProgress) {
                 val next = (pagerState.currentPage + 1) % slides.size
                 pagerState.animateScrollToPage(
