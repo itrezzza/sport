@@ -177,13 +177,11 @@ object BroadcastProxyNetwork {
             Authenticator.setDefault(object : Authenticator() {
                 override fun getPasswordAuthentication(): PasswordAuthentication? {
                     val target = activeSocksAuth.get() ?: return null
-                    val protocol = requestingProtocol.orEmpty()
-                    val isSocksOrProxy = protocol.contains("SOCKS", ignoreCase = true) ||
-                        requestorType == RequestorType.PROXY ||
-                        (requestingPort == target.port &&
-                            (requestingHost.equals(target.host, ignoreCase = true) ||
-                                requestingSite?.hostAddress.equals(target.host, ignoreCase = true)))
-                    if (!isSocksOrProxy) return null
+                    val matchesEndpoint = requestingPort == target.port &&
+                        (requestingHost.equals(target.host, ignoreCase = true) ||
+                         requestingSite?.hostAddress.equals(target.host, ignoreCase = true))
+                    if (!matchesEndpoint || (requestorType != RequestorType.PROXY &&
+                            !requestingProtocol.orEmpty().contains("SOCKS", ignoreCase = true))) return null
                     return PasswordAuthentication(target.username, target.password.toCharArray())
                 }
             })
@@ -191,7 +189,12 @@ object BroadcastProxyNetwork {
         }
     }
 
+    @Synchronized
     fun syncSocksAuthenticator(config: SubscriptionProxyConfig) {
+        if (config.routingKey != cachedPlayerClientKey) {
+            cachedPlayerClient = null
+            cachedPlayerClientKey = null
+        }
         val cleanHost = sanitizeHost(config.host)
         if (config.isSubscriptionActive &&
             config.protocol == ProxyProtocol.SOCKS &&

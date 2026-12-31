@@ -20,6 +20,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.tasks.await
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -40,7 +41,31 @@ internal val JSONObject.fixture get() = s("host") + " - " + s("guest")
 
 object Crm {
     val feed = MutableStateFlow(JSONObject())
-    // Panel subscription (ad removal only). Never used by the proxy section.
+    val shop = MutableStateFlow<JSONObject?>(null)
+    val routeReadyFor = MutableStateFlow<String?>(null)
+    private var checkedToken: String? = null
+    private var leaseEnd = 0L
+    val shopError = MutableStateFlow("")
+    private val reloadShop = MutableStateFlow(0L)
+    fun refreshShop() { reloadShop.value++ }
+    private fun applyShop(vm: SportsViewModel, data: JSONObject?) {
+        val enabled = data?.optBoolean("active") == true
+        val proxy = if (enabled) data?.optJSONObject("proxy") else null
+        vm.applySubscription(SubscriptionProxyConfig(
+            isSubscriptionActive = enabled,
+            protocol = ProxyProtocol.fromId(proxy?.optString("protocol")),
+            host = proxy?.optString("host").orEmpty(),
+            port = proxy?.optInt("port", 0) ?: 0,
+            username = proxy?.optString("username").orEmpty(),
+            password = proxy?.optString("password").orEmpty(),
+            proxyApiRequests = proxy?.optBoolean("api", true) ?: true
+        ))
+        subscriptionActive.value = enabled
+        subscriptionExpires.value = data?.s("expires")?.takeIf { it.isNotBlank() }
+        data?.remove("proxy")
+        data?.put("receivedAt", android.os.SystemClock.elapsedRealtime())
+        shop.value = data
+    }
     val subscriptionActive = MutableStateFlow(false)
     val subscriptionExpires = MutableStateFlow<String?>(null)
     private val base = BuildConfig.CRM_URL.trimEnd('/')
@@ -152,20 +177,45 @@ object Crm {
                         delay(30000L)
                     }
                 }
-                launch(Dispatchers.IO) {
-                    while (isActive) {
+                launch {
+                    SessionStore.user.collectLatest { user ->
                         val token = SessionStore.token
-                        if (token.isNullOrBlank()) {
-                            subscriptionActive.value = false
-                            subscriptionExpires.value = null
-                        } else {
-                            runCatching {
-                                val json = get("/api/subscription/me", token)
-                                subscriptionActive.value = json.optBoolean("active", false)
-                                subscriptionExpires.value = json.optString("expires").takeIf { it.isNotBlank() && it != "null" }
+                        if (user == null || token != checkedToken || android.os.SystemClock.elapsedRealtime() >= leaseEnd) {
+                            routeReadyFor.value = null
+                            applyShop(vm, null)
+                            shopError.value = ""
+                        }
+                        if (user == null || token.isNullOrBlank()) return@collectLatest
+                        reloadShop.collectLatest {
+                            while (isActive && SessionStore.token == token) {
+                                try {
+                                    val result = get("/api/subscription/me", token)
+                                    if (SessionStore.token != token) break
+                                    checkedToken = token
+                                    val seconds = if (result.optBoolean("active")) result.optLong("validFor", 30L) else 90L
+                                    leaseEnd = android.os.SystemClock.elapsedRealtime() + seconds.coerceIn(0L, 90L) * 1000L
+                                    applyShop(vm, result)
+                                    routeReadyFor.value = user.uid
+                                    shopError.value = if (result.s("reason") == "relogin") "دوباره با گوگل وارد شوید." else ""
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    if (SessionStore.token != token) break
+                                    if (e is IllegalStateException || android.os.SystemClock.elapsedRealtime() >= leaseEnd || token != checkedToken) {
+                                        routeReadyFor.value = null
+                                        applyShop(vm, null)
+                                    }
+                                    shopError.value = if (e is IllegalStateException) e.message.orEmpty() else "وضعیت اشتراک دریافت نشد."
+                                }
+                                val interval = if (shop.value?.optJSONObject("order") != null || shopError.value.isNotEmpty()) 12_000L else 30_000L
+                                val remaining = leaseEnd - android.os.SystemClock.elapsedRealtime()
+                                delay(if (remaining > 0L) minOf(interval, remaining) else interval)
+                                if (subscriptionActive.value && android.os.SystemClock.elapsedRealtime() >= leaseEnd) {
+                                    routeReadyFor.value = null
+                                    applyShop(vm, null)
+                                }
                             }
                         }
-                        delay(60000L)
                     }
                 }
             }

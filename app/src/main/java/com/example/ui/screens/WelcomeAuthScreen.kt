@@ -1116,16 +1116,16 @@ fun UserAccountSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "اشتراک ویژه و پروکسی پخش زنده",
+                                text = "اشتراک ویژه",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Black,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = when {
-                                    isProxyReady -> "فعال · ${subscriptionProxyConfig.protocol.shortLabel} (${subscriptionProxyConfig.endpointDisplay})"
-                                    isSubOn -> "اشتراک فعال · نیاز به تنظیم آدرس پروکسی"
-                                    else -> "فعال‌سازی اشتراک و تنظیم پروکسی HTTP یا SOCKS5"
+                                    isProxyReady -> "فعال · پخش ویژه و بدون تبلیغات"
+                                    isSubOn -> "اشتراک فعال · بدون تبلیغات"
+                                    else -> "خرید و تمدید با تتر"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

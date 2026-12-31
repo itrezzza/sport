@@ -434,8 +434,16 @@ private fun KhateBaziMainContent(
         }
     }
 
+    val checkedAccount by Crm.routeReadyFor.collectAsStateWithLifecycle()
+    val routeError by Crm.shopError.collectAsStateWithLifecycle()
+    val awaitingRoute = !isHighlightPlaying && currentUser != null && checkedAccount != currentUser.uid
+    LaunchedEffect(awaitingRoute, routeError, streamUrl) {
+        if (awaitingRoute && routeError.isNotEmpty() && !streamUrl.isNullOrBlank()) {
+            viewModel.showToast("مسیر پخش تأیید نشد. وضعیت اشتراک و ورود را بررسی کنید.")
+        }
+    }
     val playerController = rememberBroadcastPlayerController(
-        streamUrl = streamUrl,
+        streamUrl = if (awaitingRoute) null else streamUrl,
         onPlayerError = viewModel::onPlayerError,
         proxyConfig = subscriptionProxy,
         applyProxyToStream = !isHighlightPlaying
@@ -958,7 +966,6 @@ private fun OverlaysHost(
     val watchedMatches by viewModel.watchedMatches.collectAsStateWithLifecycle()
     val favoriteTeams by viewModel.favoriteTeams.collectAsStateWithLifecycle()
     val subscriptionProxy by viewModel.subscriptionProxy.collectAsStateWithLifecycle()
-    val proxyTestState by viewModel.proxyTestState.collectAsStateWithLifecycle()
     val favoriteTeamNames = remember(favoriteTeams) {
         favoriteTeams.map { it.name.lowercase() }.toSet()
     }
@@ -966,10 +973,7 @@ private fun OverlaysHost(
     if (showSubscriptionSheet) {
         SubscriptionProxySheet(
             config = subscriptionProxy,
-            testState = proxyTestState,
-            onSaveConfig = { updated -> viewModel.saveSubscriptionProxyConfig(updated) },
-            onTestConnection = viewModel::testBroadcastProxyConnection,
-            onClearTestState = viewModel::clearProxyTestState,
+            onSignIn = { onDismissSubscriptionSheet(); onGoogleSignIn() },
             onDismiss = onDismissSubscriptionSheet
         )
     }
@@ -993,7 +997,7 @@ private fun OverlaysHost(
             onSignOut = onSignOut,
             onDismiss = onDismissAccountSheet,
             subscriptionProxyConfig = subscriptionProxy,
-            onOpenSubscription = onOpenSubscriptionSheet
+            onOpenSubscription = { onDismissAccountSheet(); onOpenSubscriptionSheet() }
         )
     }
 

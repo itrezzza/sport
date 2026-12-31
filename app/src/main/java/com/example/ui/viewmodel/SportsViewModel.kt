@@ -439,15 +439,11 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
                     val nickname = async { runCatching { settingsStore.chatNicknameFlow.first() }.getOrDefault("") }
                     val avatarId = async { runCatching { settingsStore.chatAvatarIdFlow.first() }.getOrDefault("striker") }
                     val photoPath = async { runCatching { settingsStore.profilePhotoPathFlow.first() }.getOrDefault("") }
-                    val subProxy = async { runCatching { settingsStore.subscriptionProxyFlow.first() }.getOrDefault(SubscriptionProxyConfig()) }
                     _authOnboardingCompleted.value = authDone.await()
                     _chatNickname.value = nickname.await()
                     _chatAvatarId.value = avatarId.await()
                     val loadedPhoto = photoPath.await()
                     _profilePhotoPath.value = if (loadedPhoto.isNotBlank() && File(loadedPhoto).exists()) loadedPhoto else ""
-                    val loadedSubProxy = subProxy.await()
-                    _subscriptionProxy.value = loadedSubProxy
-                    repository.updateBroadcastProxyConfig(loadedSubProxy)
                     Quadruple(s.await(), n.await(), w.await(), f.await())
                 }
                 _settings.value = saved
@@ -570,44 +566,14 @@ class SportsViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { settingsStore.setDarkTheme(isDark) }
     }
 
-    fun saveSubscriptionProxyConfig(config: SubscriptionProxyConfig, showFeedbackToast: Boolean = true) {
-        val previous = _subscriptionProxy.value
-        val sanitizedHost = BroadcastProxyNetwork.sanitizeHost(config.host)
-        val sanitizedPort = config.port.coerceIn(1, 65535)
-        val resolvedActivatedAt = when {
-            config.isSubscriptionActive && config.activatedAtMs > 0L -> config.activatedAtMs
-            config.isSubscriptionActive && previous.activatedAtMs > 0L -> previous.activatedAtMs
-            config.isSubscriptionActive -> System.currentTimeMillis()
-            else -> 0L
-        }
-        val cleaned = config.copy(
-            activatedAtMs = resolvedActivatedAt,
-            host = sanitizedHost,
-            port = sanitizedPort,
-            username = config.username.trim()
-        )
-        _subscriptionProxy.value = cleaned
-        repository.updateBroadcastProxyConfig(cleaned)
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { settingsStore.saveSubscriptionProxyConfig(cleaned) }
-        }
-
-        val apiRoutingChanged = previous.routingKey != cleaned.routingKey ||
-            previous.proxyApiRequests != cleaned.proxyApiRequests
-        if (apiRoutingChanged) {
+    // Server entitlements and proxy credentials only live in memory.
+    fun applySubscription(config: SubscriptionProxyConfig) {
+        val old = _subscriptionProxy.value
+        if (old == config) return
+        _subscriptionProxy.value = config
+        repository.updateBroadcastProxyConfig(config)
+        if (old.routingKey != config.routingKey || old.proxyApiRequests != config.proxyApiRequests) {
             loadPrograms()
-        }
-
-        if (showFeedbackToast) {
-            val message = when {
-                cleaned.isBroadcastProxyActive ->
-                    "اشتراک فعال شد · پخش زنده از پروکسی ${cleaned.protocol.shortLabel} (${cleaned.endpointDisplay}) عبور می‌کند."
-                cleaned.isSubscriptionActive ->
-                    "اشتراک ویژه فعال شد؛ آدرس و پورت پروکسی را برای پخش زنده وارد کن."
-                else ->
-                    "اشتراک غیرفعال شد · پخش زنده به حالت مستقیم برگشت."
-            }
-            showToast(message)
         }
     }
 

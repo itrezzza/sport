@@ -118,7 +118,7 @@ class SportsRepository {
     private fun resolveHttpClient(useBroadcastProxy: Boolean, fastFailover: Boolean = false): OkHttpClient {
         if (useBroadcastProxy && broadcastProxyConfig.isBroadcastProxyActive && broadcastProxyConfig.proxyApiRequests) {
             val activeProxied = if (fastFailover) proxiedBroadcastFastClient else proxiedBroadcastClient
-            if (activeProxied != null) return activeProxied
+            return activeProxied ?: throw java.io.IOException("پروکسی پخش آماده نیست")
         }
         return if (fastFailover) fastFailoverClient else client
     }
