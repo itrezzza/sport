@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.example.auth.SessionStore
 import com.example.data.model.*
 import com.example.data.network.SportsRepository
 import com.example.ui.viewmodel.*
@@ -39,6 +40,9 @@ internal val JSONObject.fixture get() = s("host") + " - " + s("guest")
 
 object Crm {
     val feed = MutableStateFlow(JSONObject())
+    // Panel subscription (ad removal only). Never used by the proxy section.
+    val subscriptionActive = MutableStateFlow(false)
+    val subscriptionExpires = MutableStateFlow<String?>(null)
     private val base = BuildConfig.CRM_URL.trimEnd('/')
     private val client = OkHttpClient.Builder().callTimeout(14, TimeUnit.SECONDS)
         .followRedirects(false).build()
@@ -146,6 +150,22 @@ object Crm {
                             }
                         }
                         delay(30000L)
+                    }
+                }
+                launch(Dispatchers.IO) {
+                    while (isActive) {
+                        val token = SessionStore.token
+                        if (token.isNullOrBlank()) {
+                            subscriptionActive.value = false
+                            subscriptionExpires.value = null
+                        } else {
+                            runCatching {
+                                val json = get("/api/subscription/me", token)
+                                subscriptionActive.value = json.optBoolean("active", false)
+                                subscriptionExpires.value = json.optString("expires").takeIf { it.isNotBlank() && it != "null" }
+                            }
+                        }
+                        delay(60000L)
                     }
                 }
             }

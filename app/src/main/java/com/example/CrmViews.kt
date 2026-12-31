@@ -130,6 +130,8 @@ fun CrmStrip(tab:AppTab,vm:SportsViewModel) {
 
 @Composable
 fun CrmAdBanner(modifier:Modifier=Modifier,placement:String="broadcast") {
+    val subscribed by Crm.subscriptionActive.collectAsStateWithLifecycle()
+    if (subscribed) return
     val f by Crm.feed.collectAsStateWithLifecycle()
     val ctx=LocalContext.current
     val ad=f.rows("ads").firstOrNull { it.s("placement")==placement && it.s("image").isNotBlank() } ?: return
