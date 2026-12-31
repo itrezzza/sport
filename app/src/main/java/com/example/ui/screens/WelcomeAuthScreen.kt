@@ -112,7 +112,7 @@ import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.LiveCrimson
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.SolarGold
-import com.google.firebase.auth.FirebaseUser
+import com.example.auth.AppUser
 
 private enum class WelcomeAuthMode {
     SIGN_IN,
@@ -810,7 +810,7 @@ private fun AuthModeTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserAccountSheet(
-    currentUser: FirebaseUser?,
+    currentUser: AppUser?,
     chatNickname: String,
     selectedAvatarId: String,
     profilePhotoPath: String,

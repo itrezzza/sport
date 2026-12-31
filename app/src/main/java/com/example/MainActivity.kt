@@ -112,7 +112,7 @@ import com.example.ui.theme.KhateBaziTheme
 import com.example.ui.viewmodel.LiveChatViewModel
 import com.example.ui.viewmodel.SportsViewModel
 import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseUser
+import com.example.auth.AppUser
 import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
@@ -212,8 +212,9 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
     val chatAvatarId by viewModel.chatAvatarId.collectAsStateWithLifecycle()
     val profilePhotoPath by viewModel.profilePhotoPath.collectAsStateWithLifecycle()
     val currentUser by remember {
-        Firebase.auth.authStateFlow()
-    }.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+        com.example.auth.SessionStore.init(context)
+        com.example.auth.authStateFlow()
+    }.collectAsStateWithLifecycle(initialValue = com.example.auth.SessionStore.user.value)
 
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val authScope = rememberCoroutineScope()
@@ -343,7 +344,7 @@ private fun KhateBaziApp(viewModel: SportsViewModel) {
 @Composable
 private fun KhateBaziMainContent(
     viewModel: SportsViewModel,
-    currentUser: FirebaseUser?,
+    currentUser: AppUser?,
     chatNickname: String,
     chatAvatarId: String,
     profilePhotoPath: String,
@@ -639,7 +640,7 @@ private fun BoxScope.PlayerLiveChatOverlayHost(
     isCompactInline: Boolean,
     roomKey: String,
     programTitle: String,
-    currentUser: FirebaseUser?,
+    currentUser: AppUser?,
     chatNickname: String,
     chatAvatarId: String,
     profilePhotoPath: String,
@@ -986,7 +987,7 @@ private fun OverlaysHost(
     showSubscriptionSheet: Boolean,
     onOpenSubscriptionSheet: () -> Unit,
     onDismissSubscriptionSheet: () -> Unit,
-    currentUser: FirebaseUser?,
+    currentUser: AppUser?,
     chatNickname: String,
     chatAvatarId: String,
     profilePhotoPath: String,

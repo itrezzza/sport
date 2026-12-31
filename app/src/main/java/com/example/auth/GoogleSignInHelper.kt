@@ -21,6 +21,8 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -37,12 +39,34 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-    val listener = FirebaseAuth.AuthStateListener { auth ->
-        trySend(auth.currentUser)
+fun authStateFlow(): Flow<AppUser?> = SessionStore.user
+
+
+private suspend fun signInViaServer(context: Context, googleIdToken: String) = withContext(Dispatchers.IO) {
+    val body = org.json.JSONObject().put("idToken", googleIdToken).toString()
+    val conn = (java.net.URL("https://crm.livedub.ir/api/auth/google").openConnection() as java.net.HttpURLConnection).apply {
+        requestMethod = "POST"
+        setRequestProperty("Content-Type", "application/json")
+        doOutput = true
+        connectTimeout = 15000
+        readTimeout = 15000
     }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
+    conn.outputStream.use { it.write(body.toByteArray()) }
+    val text = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)
+        .bufferedReader().readText()
+    val json = org.json.JSONObject(text)
+    val sessionToken = json.optString("sessionToken")
+    if (sessionToken.isBlank()) throw IllegalStateException("server auth failed")
+    SessionStore.save(
+        context,
+        sessionToken,
+        AppUser(
+            uid = json.optString("uid"),
+            displayName = json.optString("name").ifBlank { null },
+            email = json.optString("email").ifBlank { null },
+            photoUrl = json.optString("picture").ifBlank { null }
+        )
+    )
 }
 
 fun attemptAutoSignIn(
@@ -52,7 +76,8 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    SessionStore.init(context)
+    if (SessionStore.user.value != null) {
         onAuthSuccess()
         return
     }
@@ -84,8 +109,7 @@ fun attemptAutoSignIn(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                Firebase.auth.signInWithCredential(authCredential).await()
+                signInViaServer(context, googleIdToken)
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -129,8 +153,7 @@ fun onGoogleSignInClicked(
             val credential = result.credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                val authCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
-                Firebase.auth.signInWithCredential(authCredential).await()
+                signInViaServer(context, googleIdToken)
                 onAuthSuccess()
             } else {
                 onAuthError("نوع اعتبار گوگل پشتیبانی نمی‌شود.")
@@ -142,7 +165,7 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "ورود با گوگل ناموفق بود.")
+            onAuthError(e.javaClass.simpleName + ": " + (e.localizedMessage ?: "ورود با گوگل ناموفق بود."))
         }
     }
 }
@@ -159,9 +182,38 @@ fun signOutGoogleAndFirebase(
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                SessionStore.clear()
                 onSignOutComplete()
             }
+        }
+    }
+}
+
+fun emailAuth(
+    email: String,
+    password: String,
+    signUp: Boolean,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope
+) {
+    if (!email.contains("@") || password.length < 6) {
+        onAuthError("ایمیل معتبر و رمز حداقل ۶ حرفی وارد کن.")
+        return
+    }
+    scope.launch {
+        try {
+            if (signUp) Firebase.auth.createUserWithEmailAndPassword(email, password).await()
+            else Firebase.auth.signInWithEmailAndPassword(email, password).await()
+            onAuthSuccess()
+        } catch (e: Exception) {
+            onAuthError(when {
+                e.message?.contains("already in use", true) == true -> "این ایمیل قبلاً ثبت شده؛ وارد شو."
+                e.message?.contains("password is invalid", true) == true ||
+                e.message?.contains("credential", true) == true -> "ایمیل یا رمز اشتباهه."
+                e.message?.contains("no user record", true) == true -> "حسابی با این ایمیل نیست؛ ثبت‌نام کن."
+                else -> "ورود انجام نشد؛ اینترنت رو چک کن و دوباره بزن."
+            })
         }
     }
 }
