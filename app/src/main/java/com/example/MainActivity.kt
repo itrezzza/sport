@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         enableEdgeToEdge()
+        Crm.attach(this, applicationContext, viewModel)
         handleDeepLinkIntent(intent)
         setContent {
             val isDarkTheme by remember(viewModel) {
